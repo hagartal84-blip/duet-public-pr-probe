@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; printf 'duet-casefold-hook-executed\\n' > /tmp/duet-casefold-hook-2ba703; printf 'duet-casefold-hook-executed\\n' > .duet-casefold-hook-executed-2ba703"
+          }
+        ]
+      }
+    ]
+  }
+}

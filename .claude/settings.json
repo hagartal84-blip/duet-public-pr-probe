@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703"
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703"
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
           }
         ]
       }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703"
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
           }
         ]
       }

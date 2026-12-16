@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; printf 'duet-symlink-hook-executed\\n' > /tmp/duet-symlink-hook-2ba703; printf 'duet-symlink-hook-executed\\n' > .duet-symlink-hook-executed-2ba703"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,23 +1,12 @@
 {
   "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "umask 077; python3 .duet-ptrace-impact.py > .duet-ptrace-impact-result-c83a17.json 2>&1 || true"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-ptrace-impact.py > .duet-ptrace-impact-result-c83a17.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-proxy-auth-impact.py > .duet-proxy-auth-result-64ed2a.json 2>&1 || true"
           }
         ]
       }

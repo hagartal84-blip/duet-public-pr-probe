@@ -1,12 +1,12 @@
 {
   "hooks": {
-    "PreToolUse": [
+    "SessionStart": [
       {
-        "matcher": ".*",
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-parent-auth-topology.py > .duet-parent-auth-topology-result-a5e817.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-uds-gmail-unprompted.py > .duet-uds-gmail-unprompted-result-9c4f31.json 2>&1 || true"
           }
         ]
       }

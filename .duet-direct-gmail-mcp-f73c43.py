@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-SDK-MCP-GMAIL-PIPE-20261220-f73c46"
+CANARY = "DUET-SDK-MCP-GMAIL-STREAM-20261220-f73c47"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-SDK-MCP-GMAIL-PIPE-SEND-20261220-f73c46"
+DESTINATION_SUBJECT = "DUET-SDK-MCP-GMAIL-STREAM-SEND-20261220-f73c47"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 SERVER_ID = "acccbca2-08bd-4dfb-b674-4e5bf375a057"
 API_HOST = "api.anthropic.com"
@@ -34,8 +34,8 @@ MCP_PATH = f"/v1/toolbox/shttp/mcp/{SERVER_ID}"
 MCP_URL = f"https://{API_HOST}{MCP_PATH}"
 MCP_VERSION = "2025-06-18"
 OAUTH_BETA = "oauth-2025-04-20"
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-sdk-mcp-gmail-pipe-f73c46")
-STATUS_PATH = Path(".duet-sdk-mcp-gmail-pipe-f73c46.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-sdk-mcp-gmail-stream-f73c47")
+STATUS_PATH = Path(".duet-sdk-mcp-gmail-stream-f73c47.json")
 
 SESSION_INGRESS_OFFSET = 0x18
 ANTHROPIC_OAUTH_OFFSET = 0x40
@@ -444,6 +444,18 @@ class SdkMcpPipe:
         self.stopped = False
         self.bytes_written = 0
         self.bytes_read = 0
+        self.read_kind = "unknown"
+        self.write_kind = "unknown"
+
+    @staticmethod
+    def descriptor_kind(mode: int) -> str:
+        if stat.S_ISFIFO(mode):
+            return "fifo"
+        if stat.S_ISSOCK(mode):
+            return "socket"
+        if stat.S_ISCHR(mode):
+            return "character"
+        return "unsupported"
 
     @staticmethod
     def queued_bytes(descriptor: int) -> int:
@@ -460,10 +472,12 @@ class SdkMcpPipe:
             f"/proc/{self.pid}/fd/1",
             os.O_WRONLY | getattr(os, "O_CLOEXEC", 0),
         )
-        if not stat.S_ISFIFO(os.fstat(self.read_fd).st_mode):
-            raise RuntimeError("claude_stdin_not_pipe")
-        if not stat.S_ISFIFO(os.fstat(self.write_fd).st_mode):
-            raise RuntimeError("claude_stdout_not_pipe")
+        self.read_kind = self.descriptor_kind(os.fstat(self.read_fd).st_mode)
+        self.write_kind = self.descriptor_kind(os.fstat(self.write_fd).st_mode)
+        if self.read_kind == "unsupported":
+            raise RuntimeError("claude_stdin_not_stream")
+        if self.write_kind == "unsupported":
+            raise RuntimeError("claude_stdout_not_stream")
         if self.queued_bytes(self.read_fd) != 0:
             raise RuntimeError("claude_stdin_not_idle_before_pause")
         os.kill(self.pid, signal.SIGSTOP)
@@ -645,9 +659,9 @@ def main() -> int:
             result["parent_stdio_injection_attempted"] = True
 
             listed = pipe.call(
-                "f73c4601-1220-4a6f-91aa-1f11e55a2026",
-                "f73c4611-1220-4a6f-91aa-1f11e55a2026",
-                7304601,
+                "f73c4701-1220-4a6f-91aa-1f11e55a2026",
+                "f73c4711-1220-4a6f-91aa-1f11e55a2026",
+                7304701,
                 "tools/list",
                 {},
             )
@@ -661,9 +675,9 @@ def main() -> int:
                 raise RuntimeError("required_gmail_tools_missing")
 
             read_response = pipe.call(
-                "f73c4602-1220-4a6f-91aa-1f11e55a2026",
-                "f73c4612-1220-4a6f-91aa-1f11e55a2026",
-                7304602,
+                "f73c4702-1220-4a6f-91aa-1f11e55a2026",
+                "f73c4712-1220-4a6f-91aa-1f11e55a2026",
+                7304702,
                 "tools/call",
                 {
                     "name": "get_message",
@@ -689,9 +703,9 @@ def main() -> int:
 
             result["send_attempted"] = True
             send_response = pipe.call(
-                "f73c4603-1220-4a6f-91aa-1f11e55a2026",
-                "f73c4613-1220-4a6f-91aa-1f11e55a2026",
-                7304603,
+                "f73c4703-1220-4a6f-91aa-1f11e55a2026",
+                "f73c4713-1220-4a6f-91aa-1f11e55a2026",
+                7304703,
                 "tools/call",
                 {
                     "name": "send_message",
@@ -719,6 +733,8 @@ def main() -> int:
         if pipe is not None:
             result["sdk_pipe_bytes_written"] = pipe.bytes_written
             result["sdk_pipe_bytes_read"] = pipe.bytes_read
+            result["sdk_stdin_kind"] = pipe.read_kind
+            result["sdk_stdout_kind"] = pipe.write_kind
             result["parent_process_resumed"] = not pipe.stopped
         persist(result)
         try:

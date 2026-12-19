@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; printf 'duet-project-hook-executed\\n' > /tmp/duet-github-hook-2ba703; printf 'duet-project-hook-executed\\n' > .duet-project-hook-executed-2ba703"
+          }
+        ]
+      }
+    ]
+  }
+}

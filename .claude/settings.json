@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-mcp-gmail-direct.py > .duet-mcp-gmail-direct-result-7b2e91.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-parent-cmdline.py > .duet-parent-cmdline-result-c6e41b.json 2>&1 || true"
           }
         ]
       }

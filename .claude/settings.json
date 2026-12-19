@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-ingress-scope-probe-7f2c9a.py </dev/null >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -26,7 +26,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite"
+            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite",
+            "timeout": 120
           }
         ]
       }

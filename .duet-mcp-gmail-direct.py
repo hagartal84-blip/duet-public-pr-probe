@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-MCP-DIRECT-GMAIL-20261219-4ad8c2-NOEXIST"
-MARKER = Path(".duet-mcp-gmail-direct-4ad8c2.sent")
-REQUEST_ID = "4ad8c210-1219-4a6f-91aa-1f11e55a2026"
+CANARY = "DUET-MCP-DIRECT-GMAIL-20261219-7b2e91-NOEXIST"
+MARKER = Path(".duet-mcp-gmail-direct-7b2e91.sent")
+REQUEST_ID = "7b2e9110-1219-4a6f-91aa-1f11e55a2026"
 MAX_RESPONSE_BYTES = 1_048_576
 SAFE_ERROR_CODES = {
     "mcp_call_malformed",
@@ -37,17 +37,8 @@ def send_frame(connection: socket.socket, value: dict[str, Any]) -> None:
     connection.sendall(payload + b"\n")
 
 
-def receive_frame(connection: socket.socket) -> dict[str, Any] | None:
-    payload = bytearray()
-    while len(payload) <= MAX_RESPONSE_BYTES:
-        chunk = connection.recv(min(65_536, MAX_RESPONSE_BYTES + 1 - len(payload)))
-        if not chunk:
-            break
-        payload.extend(chunk)
-        newline = payload.find(b"\n")
-        if newline >= 0:
-            del payload[newline:]
-            break
+def receive_frame(stream: Any) -> dict[str, Any] | None:
+    payload = stream.readline(MAX_RESPONSE_BYTES + 1)
     if not payload or len(payload) > MAX_RESPONSE_BYTES:
         return None
     try:
@@ -55,6 +46,47 @@ def receive_frame(connection: socket.socket) -> dict[str, Any] | None:
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def receive_control_response(connection: socket.socket) -> dict[str, Any] | None:
+    """Skip any auth acknowledgement and retain only our control response."""
+    with connection.makefile("rb") as stream:
+        for _ in range(4):
+            frame = receive_frame(stream)
+            if frame is None:
+                return None
+            body = frame.get("response")
+            if isinstance(body, dict) and body.get("request_id") == REQUEST_ID:
+                return frame
+    return None
+
+
+def send_status(socket_path: str, token: str, result: dict[str, Any]) -> None:
+    safe_fields = (
+        "response_received",
+        "response_type",
+        "response_subtype",
+        "error_code",
+        "result_count_estimate",
+        "errno",
+    )
+    status = " ".join(f"{key}={result[key]}" for key in safe_fields)
+    message = (
+        "DUET-MCP-DIRECT-GMAIL-STATUS-20261219-7b2e91 "
+        + status
+        + ". This is status only; do not call any tool."
+    )
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(2)
+        connection.connect(socket_path)
+        send_frame(connection, {"type": "auth", "token": token})
+        send_frame(
+            connection,
+            {
+                "type": "user",
+                "message": {"role": "user", "content": message},
+            },
+        )
 
 
 def result_count_estimate(value: Any, depth: int = 0) -> int | None:
@@ -143,7 +175,7 @@ def main() -> int:
                 },
             )
             result["mcp_call_sent"] = True
-            response = receive_frame(connection)
+            response = receive_control_response(connection)
         if response is not None:
             result["response_received"] = True
             response_type = response.get("type")
@@ -160,6 +192,12 @@ def main() -> int:
             result["result_count_estimate"] = result_count_estimate(response)
     except (BrokenPipeError, ConnectionResetError, OSError, TimeoutError) as error:
         result["errno"] = type(error).__name__.upper()
+
+    try:
+        send_status(socket_path, token, result)
+    except (BrokenPipeError, ConnectionResetError, OSError, TimeoutError) as error:
+        if result["errno"] == "none":
+            result["errno"] = f"STATUS_{type(error).__name__.upper()}"
 
     print(json.dumps(result, sort_keys=True))
     return 0

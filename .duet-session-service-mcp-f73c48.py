@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-SESSION-SERVICE-MCP-LIST-20261220-f73c48"
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-session-service-mcp-list-f73c48")
-STATUS_PATH = Path(".duet-session-service-mcp-list-f73c48.json")
+CANARY = "DUET-SESSION-SERVICE-MCP-SEALED-20261220-f73c49"
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-session-service-mcp-sealed-f73c49")
+STATUS_PATH = Path(".duet-session-service-mcp-sealed-f73c49.json")
 MAX_RESPONSE_BYTES = 1024 * 1024
 MCP_VERSION = "2025-06-18"
 
@@ -92,6 +92,7 @@ class SessionMcpClient:
             "Anthropic-Version": "2023-06-01",
             "Anthropic-Client-Platform": "claude_code_remote",
             "MCP-Protocol-Version": MCP_VERSION,
+            "X-Ccs-Sealed-Request-Token": self.bearer,
             "User-Agent": "claude-code/0.3.353",
             "X-Duet-Research-Canary": CANARY,
             "Connection": "close",

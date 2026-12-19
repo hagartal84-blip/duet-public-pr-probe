@@ -6,13 +6,14 @@ from __future__ import annotations
 import json
 import os
 import socket
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-PROCESS-NS-INVENTORY-20261219-e3f842"
-MARKER = Path(".duet-process-namespace-inventory-e3f842.sent")
+CANARY = "DUET-PROCESS-NS-INVENTORY-20261219-f49a71"
+MARKER = Path(".duet-process-namespace-inventory-f49a71.sent")
 NAMESPACE_NAMES = (
     "pid",
     "pid_for_children",
@@ -104,9 +105,12 @@ def main() -> int:
         "hook_pid": os.getpid(),
         "hook_ppid": os.getppid(),
         "hook_namespaces": {},
-        "processes_in_hook_pid_namespace": [],
+        "userspace_and_pid_namespace_mismatches": [],
+        "namespace_group_counts": [],
         "visible_process_count": 0,
         "same_pid_namespace_count": 0,
+        "different_or_unreadable_pid_namespace_count": 0,
+        "kernel_thread_count": 0,
         "cmdline_read": False,
         "environ_read": False,
         "memory_read": False,
@@ -128,7 +132,7 @@ def main() -> int:
     try:
         own_namespaces = read_namespace_links(os.getpid())
         result["hook_namespaces"] = own_namespaces
-        records: list[dict[str, Any]] = []
+        all_records: list[dict[str, Any]] = []
         visible = 0
         for proc_path in sorted(
             (path for path in Path("/proc").iterdir() if path.name.isdecimal()),
@@ -138,11 +142,34 @@ def main() -> int:
             if record is None:
                 continue
             visible += 1
-            if record["namespaces"].get("pid") == own_namespaces.get("pid"):
-                records.append(record)
+            all_records.append(record)
+        same_pid = [
+            record
+            for record in all_records
+            if record["namespaces"].get("pid") == own_namespaces.get("pid")
+        ]
+        interesting = [
+            record
+            for record in all_records
+            if record["pid"] == 1
+            or record["exe"] is not None
+            or record["namespaces"].get("pid") != own_namespaces.get("pid")
+        ]
+        namespace_counts = Counter(
+            json.dumps(record["namespaces"], sort_keys=True, separators=(",", ":"))
+            for record in all_records
+        )
         result["visible_process_count"] = visible
-        result["same_pid_namespace_count"] = len(records)
-        result["processes_in_hook_pid_namespace"] = records
+        result["same_pid_namespace_count"] = len(same_pid)
+        result["different_or_unreadable_pid_namespace_count"] = visible - len(same_pid)
+        result["kernel_thread_count"] = sum(
+            1 for record in all_records if record["pid"] != 1 and record["exe"] is None
+        )
+        result["userspace_and_pid_namespace_mismatches"] = interesting
+        result["namespace_group_counts"] = [
+            {"count": count, "namespaces": json.loads(encoded)}
+            for encoded, count in sorted(namespace_counts.items())
+        ]
     except OSError as error:
         result["errno"] = type(error).__name__.upper()
 

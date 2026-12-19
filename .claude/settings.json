@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-proxy-auth-impact.py > .duet-proxy-auth-result-64ed2a.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-api-credential-impact.py > .duet-api-credential-result-7f2c91.json 2>&1 || true"
           }
         ]
       }

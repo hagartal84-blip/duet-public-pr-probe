@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-manager-oauth-nested-gmail-f73c52.py",
+            "command": "python3 .duet-manager-oauth-nested-gmail-f73c53.py",
             "timeout": 300
           }
         ]

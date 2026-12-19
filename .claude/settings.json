@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-uds-mcp-message-gmail-f73c51.py",
-            "timeout": 120
+            "command": "python3 .duet-manager-oauth-nested-gmail-f73c52.py",
+            "timeout": 300
           }
         ]
       }

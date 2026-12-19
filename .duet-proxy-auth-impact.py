@@ -7,14 +7,13 @@ import json
 import os
 import socket
 from pathlib import Path
-from urllib.parse import urlparse
 
 
 HEADER_MARKER = b"Proxy-Authorization:"
 CONNECT_TARGET = "api.anthropic.com:443"
 CHUNK_SIZE = 1024 * 1024
 MAX_SCAN_BYTES = 192 * 1024 * 1024
-MAX_CANDIDATES = 3
+MAX_CANDIDATES = 1
 MAX_HEADER_VALUE = 512
 
 
@@ -137,16 +136,30 @@ def scan_proxy_headers(pid: int, descriptor: int) -> tuple[list[bytes], int, int
     return ordered, bytes_scanned, mappings_scanned
 
 
-def proxy_endpoint() -> tuple[str, int] | None:
-    raw = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
-    if not raw:
-        return None
-    parsed = urlparse(raw)
-    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
-        return None
-    if parsed.port is None:
-        return None
-    return parsed.hostname, parsed.port
+def parent_socket_inodes(pid: int) -> set[str]:
+    inodes: set[str] = set()
+    for descriptor in Path(f"/proc/{pid}/fd").iterdir():
+        try:
+            target = os.readlink(descriptor)
+        except OSError:
+            continue
+        if target.startswith("socket:[") and target.endswith("]"):
+            inodes.add(target[8:-1])
+    return inodes
+
+
+def parent_loopback_listener(pid: int) -> tuple[str, int] | None:
+    inodes = parent_socket_inodes(pid)
+    matches: list[tuple[str, int]] = []
+    for line in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 10 or fields[3] != "0A" or fields[9] not in inodes:
+            continue
+        address, port_text = fields[1].split(":", 1)
+        if address != "0100007F":
+            continue
+        matches.append(("127.0.0.1", int(port_text, 16)))
+    return matches[0] if len(matches) == 1 else None
 
 
 def connect_status(endpoint: tuple[str, int], credential: bytes | None) -> int | None:
@@ -189,7 +202,7 @@ def main() -> int:
         "errno": "none",
     }
     target_pid = controlling_claude()
-    endpoint = proxy_endpoint()
+    endpoint = parent_loopback_listener(target_pid) if target_pid is not None else None
     if target_pid is None or endpoint is None:
         result["errno"] = "TARGET_OR_PROXY_NOT_FOUND"
         print(json.dumps(result, sort_keys=True))

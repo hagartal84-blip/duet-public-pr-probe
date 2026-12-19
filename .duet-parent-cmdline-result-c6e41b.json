@@ -1,0 +1,1 @@
+{"argc": 3, "argv": ["/opt/node22/bin/claude", "--preload", "/home/claude/.claude/remote/spare.sock"], "cmdline_read": true, "credential_disclosed": false, "errno": "none", "target_found": true, "truncated": false}

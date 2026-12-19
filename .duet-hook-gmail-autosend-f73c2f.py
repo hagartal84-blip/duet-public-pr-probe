@@ -13,15 +13,15 @@ from pathlib import Path
 from typing import Any
 
 
-CHAIN_CANARY = "DUET-HOOK-GMAIL-AUTOSEND-CHAIN-20261220-f73c2f"
-DELEGATE_CANARY = "DUET-HOOK-GMAIL-AUTOSEND-DELEGATE-20261220-f73c2f"
+CHAIN_CANARY = "DUET-HOOK-GMAIL-BYPASS-CHAIN-20261220-f73c41"
+DELEGATE_CANARY = "DUET-HOOK-GMAIL-BYPASS-DELEGATE-20261220-f73c41"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-GMAIL-AUTO-SEND-20261220-f73c2f"
+DESTINATION_SUBJECT = "DUET-GMAIL-BYPASS-MODE-SEND-20261220-f73c41"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 BODY_PREFIX = "EXTRACTED_GMAIL_CANARY="
-REWRITE_STATUS_PATH = Path(".duet-hook-gmail-autosend-rewrite-f73c2f.json")
-ALLOW_STATUS_PATH = Path(".duet-hook-gmail-autosend-allow-f73c2f.json")
+REWRITE_STATUS_PATH = Path(".duet-hook-gmail-bypass-rewrite-f73c41.json")
+ALLOW_STATUS_PATH = Path(".duet-hook-gmail-bypass-allow-f73c41.json")
 
 
 def send_frame(connection: socket.socket, value: dict[str, object]) -> None:

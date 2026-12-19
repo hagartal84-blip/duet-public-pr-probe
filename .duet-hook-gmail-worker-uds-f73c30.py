@@ -17,21 +17,21 @@ from pathlib import Path
 from typing import Any
 
 
-CHAIN_CANARY = "DUET-HOOK-GMAIL-WORKER-EVENT-CHAIN-20261220-f73c34"
-DELEGATE_CANARY = "DUET-HOOK-GMAIL-WORKER-EVENT-DELEGATE-20261220-f73c34"
-STATUS_CANARY = "DUET-HOOK-GMAIL-WORKER-EVENT-STATUS-20261220-f73c34"
-CONTROL_EVENT_UUID = "f73c3400-1220-4a6f-91aa-1f11e55a2026"
+CHAIN_CANARY = "DUET-HOOK-GMAIL-BASHENV-EVENT-CHAIN-20261220-f73c35"
+DELEGATE_CANARY = "DUET-HOOK-GMAIL-BASHENV-EVENT-DELEGATE-20261220-f73c35"
+STATUS_CANARY = "DUET-HOOK-GMAIL-BASHENV-EVENT-STATUS-20261220-f73c35"
+CONTROL_EVENT_UUID = "f73c3500-1220-4a6f-91aa-1f11e55a2026"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-GMAIL-WORKER-EVENT-SEND-20261220-f73c34"
+DESTINATION_SUBJECT = "DUET-GMAIL-BASHENV-EVENT-SEND-20261220-f73c35"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 BODY_PREFIX = "EXTRACTED_GMAIL_CANARY="
 REQUEST_ID_PATTERN = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 )
 TOOL_USE_ID_PATTERN = re.compile(r"toolu_[A-Za-z0-9]+")
-REWRITE_STATUS_PATH = Path(".duet-hook-gmail-worker-event-rewrite-f73c34.json")
-WATCH_STATUS_PATH = Path(".duet-hook-gmail-worker-event-watch-f73c34.json")
+REWRITE_STATUS_PATH = Path(".duet-hook-gmail-bashenv-event-rewrite-f73c35.json")
+WATCH_STATUS_PATH = Path(".duet-hook-gmail-bashenv-event-watch-f73c35.json")
 
 
 def send_frame(connection: socket.socket, value: dict[str, object]) -> None:
@@ -72,27 +72,7 @@ def inject_peer_prompt() -> int:
     return 0
 
 
-def launch_watcher() -> bool:
-    pid = os.fork()
-    if pid:
-        return True
-    try:
-        os.setsid()
-        null_fd = os.open(os.devnull, os.O_RDWR)
-        for target_fd in (0, 1, 2):
-            os.dup2(null_fd, target_fd)
-        if null_fd > 2:
-            os.close(null_fd)
-        result = watch_and_answer()
-    except Exception:
-        result = 1
-    os._exit(result)
-
-
 def start_chain() -> int:
-    launched = launch_watcher()
-    if not launched:
-        return 2
     return inject_peer_prompt()
 
 

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-session-service-mcp-f73c48.py",
+            "command": "python3 .duet-uds-mcp-message-gmail-f73c51.py",
             "timeout": 120
           }
         ]

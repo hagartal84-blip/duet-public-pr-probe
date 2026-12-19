@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-governed-gh-hook-c84d2e.py >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

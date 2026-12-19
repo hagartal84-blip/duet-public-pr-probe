@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-ptrace-self-canary.py > .duet-ptrace-self-result-7e91b4.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-ptrace-parent-elf.py > .duet-ptrace-parent-result-b42f19.json 2>&1 || true"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-ptrace-self-canary.py > .duet-ptrace-self-result-7e91b4.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-ptrace-parent-elf.py > .duet-ptrace-parent-result-b42f19.json 2>&1 || true"
           }
         ]
       }

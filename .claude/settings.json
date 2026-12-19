@@ -6,27 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py start >/dev/null 2>&1 || true"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite",
+            "command": "python3 .duet-direct-gmail-mcp-f73c43.py",
             "timeout": 120
           }
         ]

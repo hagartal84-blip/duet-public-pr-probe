@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; python3 .duet-worker-user-provenance.py >> /tmp/duet-worker-user-provenance-result-5d8c41.jsonl 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; python3 .duet-worker-user-provenance.py >> /tmp/duet-worker-user-provenance-result-5d8c41.jsonl 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

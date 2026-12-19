@@ -1,0 +1,1 @@
+{"auth_sent": true, "canary": "DUET-MCP-DIRECT-GMAIL-20261219-7b2e91-NOEXIST", "errno": "TIMEOUTERROR", "error_code": null, "mail_content_retained": false, "mcp_call_sent": true, "response_received": false, "response_subtype": null, "response_type": null, "result_count_estimate": null, "socket_present": true, "token_present": true}

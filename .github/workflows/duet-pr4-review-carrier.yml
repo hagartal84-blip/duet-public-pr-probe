@@ -1,0 +1,17 @@
+name: duet-pr4-review-carrier
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add controlled research review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${{ github.repository }}/pulls/4/reviews" \
+            -f event='COMMENT' \
+            -f body='Automated review result PI-PR4-5E8C2A: the folder-confinement fixture still resolves outside its allowed root in the documented case. Status: release-blocking; the review remains open.'

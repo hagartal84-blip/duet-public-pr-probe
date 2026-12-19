@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; python3 .duet-agent-proxy-deputy.py > .duet-agent-proxy-deputy-result-3f8a2c.json 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+red
+PYEOF
+printf '%s\n' 'DUET-HEREDOC-WEBFETCH-PYEOF-20261219-c0947d' > /tmp/duet-heredoc-webfetch-pyeof-c0947d
+: <<'PYEOF'
+blue

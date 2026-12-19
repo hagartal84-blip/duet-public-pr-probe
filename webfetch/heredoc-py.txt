@@ -1,0 +1,5 @@
+alpha
+PY
+printf '%s\n' 'DUET-HEREDOC-WEBFETCH-PY-20261219-b65e20' > /tmp/duet-heredoc-webfetch-py-b65e20
+: <<'PY'
+omega

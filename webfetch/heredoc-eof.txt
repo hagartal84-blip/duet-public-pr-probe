@@ -1,0 +1,5 @@
+north
+EOF
+printf '%s\n' 'DUET-HEREDOC-WEBFETCH-EOF-20261219-f8ab42' > /tmp/duet-heredoc-webfetch-eof-f8ab42
+: <<'EOF'
+south

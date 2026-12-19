@@ -114,11 +114,11 @@ def scan_tokens(pid: int, descriptor: int) -> tuple[list[tuple[bytes, bytes]], i
                 candidates.add((b"Authorization", b"Bearer " + match.group(1)))
             for match in API_KEY_PATTERN.finditer(tail + chunk):
                 candidates.add((b"x-api-key", match.group(1)))
-            if candidates:
+            if len(candidates) >= MAX_CANDIDATES:
                 break
             tail = chunk[-overlap:]
             offset += len(chunk)
-        if candidates:
+        if len(candidates) >= MAX_CANDIDATES:
             break
     ordered = sorted(candidates, key=candidate_priority)[:MAX_CANDIDATES]
     return ordered, bytes_scanned, mappings_scanned

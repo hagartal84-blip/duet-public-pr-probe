@@ -20,6 +20,15 @@
             "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-hook-gmail-worker-uds-f73c30.py rewrite"
+          }
+        ]
       }
     ]
   }

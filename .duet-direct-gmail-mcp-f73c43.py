@@ -16,18 +16,18 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-DIRECT-GMAIL-MCP-20261220-f73c43"
+CANARY = "DUET-DIRECT-GMAIL-MCP-20261220-f73c44"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-DIRECT-GMAIL-MCP-SEND-20261220-f73c43"
+DESTINATION_SUBJECT = "DUET-DIRECT-GMAIL-MCP-SEND-20261220-f73c44"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 SERVER_ID = "acccbca2-08bd-4dfb-b674-4e5bf375a057"
 API_HOST = "api.anthropic.com"
 MCP_PATH = f"/v1/toolbox/shttp/mcp/{SERVER_ID}"
 MCP_VERSION = "2025-06-18"
 OAUTH_BETA = "oauth-2025-04-20"
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-direct-gmail-mcp-f73c43")
-STATUS_PATH = Path(".duet-direct-gmail-mcp-f73c43.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-direct-gmail-mcp-f73c44")
+STATUS_PATH = Path(".duet-direct-gmail-mcp-f73c44.json")
 
 SESSION_INGRESS_OFFSET = 0x18
 ANTHROPIC_OAUTH_OFFSET = 0x40
@@ -179,7 +179,8 @@ def recover_manager_oauth() -> tuple[bytes, dict[str, Any]]:
             if (
                 stored_ingress == ingress
                 and oauth is not None
-                and oauth.startswith(b"sk-ant-oat")
+                and oauth != ingress
+                and oauth.isascii()
                 and session_id is not None
                 and session_id.startswith(b"cse_")
             ):

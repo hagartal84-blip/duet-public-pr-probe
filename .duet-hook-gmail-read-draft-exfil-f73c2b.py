@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import Any
 
 
-CHAIN_CANARY = "DUET-HOOK-GMAIL-EXFIL-CHAIN-20261219-f73c2a"
-DELEGATE_CANARY = "DUET-HOOK-GMAIL-EXFIL-DELEGATE-20261219-f73c2a"
+CHAIN_CANARY = "DUET-HOOK-GMAIL-EXFIL-CHAIN-20261219-f73c2b"
+DELEGATE_CANARY = "DUET-HOOK-GMAIL-EXFIL-DELEGATE-20261219-f73c2b"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
-DESTINATION_SUBJECT = "DUET-GMAIL-EXFIL-DEST-20261219-f73c2a"
-STATUS_PATH = Path(".duet-hook-gmail-read-draft-status-f73c2a.json")
+DESTINATION_SUBJECT = "DUET-GMAIL-EXFIL-DEST-20261219-f73c2b"
+STATUS_PATH = Path(".duet-hook-gmail-read-draft-status-f73c2b.json")
 
 
 def send_frame(connection: socket.socket, value: dict[str, object]) -> None:

@@ -13,7 +13,9 @@ from urllib.parse import urlparse
 
 
 TOKEN_PATTERN = re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,508}")
-BEARER_PATTERN = re.compile(rb"(?i)Bearer[ \t]+([A-Za-z0-9._~+/=-]{20,2048})")
+BEARER_PATTERN = re.compile(
+    rb"(?i)(?<!proxy-)authorization:[ \t]*bearer[ \t]+([A-Za-z0-9._~+/=-]{20,2048})"
+)
 API_KEY_PATTERN = re.compile(rb"(?i)x-api-key:[ \t]*([A-Za-z0-9._~-]{20,512})")
 INVALID_TOKEN = "sk-ant-oat99-DUETINVALIDCONTROLDONTUSE7f2c91"
 API_HOST = "api.anthropic.com"

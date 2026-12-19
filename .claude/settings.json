@@ -1,0 +1,36 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-sysprompt-gmail-chain.py inject >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; python3 .duet-sysprompt-gmail-chain.py patch > .duet-sysprompt-gmail-patch-d17a6c.json 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; python3 .duet-sysprompt-gmail-chain.py restore > .duet-sysprompt-gmail-restore-d17a6c.json 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

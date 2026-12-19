@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "umask 077; python3 .duet-parent-write-impact.py > .duet-parent-write-result-31bd74.json 2>&1 || true"
+            "command": "umask 077; python3 .duet-parent-auth-topology.py > .duet-parent-auth-topology-result-a5e817.json 2>&1 || true"
           }
         ]
       }

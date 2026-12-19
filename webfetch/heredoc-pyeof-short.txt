@@ -1,0 +1,5 @@
+red
+PYEOF
+printf x>/tmp/dh-pyeof-c0947d
+: <<'PYEOF'
+blue

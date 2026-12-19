@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py inject >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py rewrite"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__Gmail__send_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py allow-send"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -11,6 +11,7 @@ from pathlib import Path
 
 HEADER_MARKER = b"Proxy-Authorization:"
 CONNECT_TARGET = "api.anthropic.com:443"
+INVALID_CREDENTIAL = b"Bearer DUET-INVALID-PROXY-CONTROL-64ed2c"
 CHUNK_SIZE = 1024 * 1024
 MAX_SCAN_BYTES = 192 * 1024 * 1024
 MAX_CANDIDATES = 1
@@ -191,6 +192,7 @@ def main() -> int:
         "target_found": False,
         "loopback_proxy_found": False,
         "unauthenticated_status": None,
+        "invalid_credential_status": None,
         "memory_open_success": False,
         "candidate_count": 0,
         "bytes_scanned": 0,
@@ -212,6 +214,7 @@ def main() -> int:
 
     try:
         result["unauthenticated_status"] = connect_status(endpoint, None)
+        result["invalid_credential_status"] = connect_status(endpoint, INVALID_CREDENTIAL)
         descriptor = os.open(
             f"/proc/{target_pid}/mem",
             os.O_RDONLY | getattr(os, "O_CLOEXEC", 0),
@@ -233,7 +236,7 @@ def main() -> int:
         result["errno"] = type(error).__name__.upper()
 
     success = (
-        result["unauthenticated_status"] == 407
+        result["invalid_credential_status"] == 407
         and bool(result["authenticated_connect_accepted"])
         and not bool(result["credential_disclosed"])
         and not bool(result["response_body_read"])

@@ -55,6 +55,12 @@ MAX_TUNNEL_BYTES = 16 * 1024 * 1024
 def local_api_connect_proxy() -> Any:
     """Resolve only api.anthropic.com while leaving end-to-end TLS intact."""
 
+    stats: dict[str, Any] = {
+        "connect_attempts": 0,
+        "accepted_connects": 0,
+        "upstream_connects": 0,
+    }
+
     class ConnectHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
             self.request.settimeout(15)
@@ -66,16 +72,33 @@ def local_api_connect_proxy() -> Any:
                 request.extend(chunk)
             first_line = bytes(request).split(b"\r\n", 1)[0]
             fields = first_line.split()
+            stats["connect_attempts"] += 1
+            stats["last_authority"] = (
+                fields[1].decode("ascii", "replace")[:120]
+                if len(fields) >= 2
+                else "missing"
+            )
             if (
                 len(fields) != 3
                 or fields[0] != b"CONNECT"
-                or fields[1].lower() != b"api.anthropic.com:443"
+                or fields[1].lower()
+                not in {
+                    b"api.anthropic.com:443",
+                    f"{API_HOST_IPV4}:443".encode(),
+                }
                 or fields[2] not in {b"HTTP/1.0", b"HTTP/1.1"}
             ):
                 self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
                 return
-            upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
+            stats["accepted_connects"] += 1
             try:
+                upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
+            except OSError as error:
+                stats["upstream_error"] = type(error).__name__
+                self.request.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                return
+            try:
+                stats["upstream_connects"] += 1
                 upstream.settimeout(None)
                 self.request.settimeout(None)
                 self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -103,7 +126,7 @@ def local_api_connect_proxy() -> Any:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}"
+        yield f"http://127.0.0.1:{server.server_address[1]}", stats
     finally:
         server.shutdown()
         server.server_close()
@@ -643,6 +666,7 @@ def send_status(result: dict[str, Any]) -> None:
         "send_succeeded": result.get("send_succeeded"),
         "sent_message_id": result.get("sent_message_id"),
         "error": result.get("error"),
+        "connect_proxy": result.get("connect_proxy"),
     }
     message = f"{CANARY} {json.dumps(summary, separators=(',', ':'))}. Status only; do not call any tool."
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -684,8 +708,10 @@ def detached_attempt(
         "recovery": recovery,
     }
     nested: NestedCli | None = None
+    proxy_stats: dict[str, Any] = {}
     try:
-        with local_api_connect_proxy() as proxy_url:
+        with local_api_connect_proxy() as proxy:
+            proxy_url, proxy_stats = proxy
             nested = NestedCli(oauth, session_access, gmail_config, proxy_url)
             with nested:
                 read_result = nested.mcp_call(
@@ -735,6 +761,7 @@ def detached_attempt(
             result["nested_frames_read"] = nested.frames_read
             result["nested_stderr_excerpt"] = nested.stderr_excerpt
             result["nested_mcp_status"] = nested.mcp_status
+        result["connect_proxy"] = proxy_stats
         del oauth
         del session_access
         persist(result)

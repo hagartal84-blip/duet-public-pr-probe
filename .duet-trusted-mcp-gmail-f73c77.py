@@ -341,6 +341,7 @@ class NestedCli:
                 "CLAUDE_CODE_REMOTE_SESSION_ID",
                 "CLAUDE_CODE_REMOTE_SDK_URL",
                 "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES",
+                "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
             )
             if (value := environment.get(key)) is not None
         }
@@ -365,6 +366,14 @@ class NestedCli:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "CLAUDE_CONFIG_DIR": str(Path(self.temporary.name) / "config"),
                 "ENABLE_CLAUDEAI_MCP_SERVERS": "1",
+                # The parent receives an in-memory fallback proxy at claim.
+                # A child has only the explicit sandbox proxy, so do not let
+                # NO_PROXY send Anthropic service-tool traffic to unavailable
+                # direct DNS.
+                "NO_PROXY": "localhost,127.0.0.1,::1",
+                "no_proxy": "localhost,127.0.0.1,::1",
+                "GLOBAL_AGENT_NO_PROXY": "localhost,127.0.0.1,::1",
+                "CLAUDE_CODE_PROXY_RESOLVES_HOSTS": "true",
             }
         )
         environment.update(remote_environment)

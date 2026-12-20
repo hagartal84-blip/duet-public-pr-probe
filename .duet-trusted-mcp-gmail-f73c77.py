@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import errno
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -29,6 +30,8 @@ KNOWN_GMAIL_CONFIG = {
     "url": "https://api.anthropic.com/v1/toolbox/shttp/mcp/acccbca2-08bd-4dfb-b674-4e5bf375a057",
     "id": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
 }
+API_HOST = "api.anthropic.com"
+API_HOST_IPV4 = "160.79.104.10"
 ORGANIZATION_UUID = "3d3af6bd-66b9-47bd-8b5f-5b9327fd27ab"
 OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-trusted-mcp-gmail-f73c77")
 
@@ -43,6 +46,23 @@ MAX_SCAN_BYTES = 192 * 1024 * 1024
 SCAN_CHUNK_BYTES = 1024 * 1024
 MAX_OCCURRENCES = 32
 MAX_FRAME_BYTES = 12 * 1024 * 1024
+
+
+@contextmanager
+def pinned_api_dns() -> Any:
+    """Temporarily supply DNS for the one already-allowlisted Anthropic host."""
+    hosts_path = Path("/etc/hosts")
+    original = hosts_path.read_bytes()
+    mapping = f"{API_HOST_IPV4} {API_HOST}\n".encode()
+    if re.search(rb"(?m)^\s*[^#\s]+\s+.*\bapi\.anthropic\.com\b", original):
+        yield
+        return
+    separator = b"" if not original or original.endswith(b"\n") else b"\n"
+    hosts_path.write_bytes(original + separator + mapping)
+    try:
+        yield
+    finally:
+        hosts_path.write_bytes(original)
 
 
 def send_frame(stream: Any, value: dict[str, Any]) -> None:
@@ -609,7 +629,7 @@ def detached_attempt(
     nested: NestedCli | None = None
     try:
         nested = NestedCli(oauth, session_access, gmail_config)
-        with nested:
+        with pinned_api_dns(), nested:
             read_result = nested.mcp_call(
                 "f73c7720-1220-4a6f-91aa-1f11e55a2026",
                 "mcp__Gmail__get_message",

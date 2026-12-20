@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-UDS-BACKGROUND-GMAIL-20261220-f73c70"
+CANARY = "DUET-UDS-READY-GMAIL-20261220-f73c71"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-UDS-BACKGROUND-GMAIL-SEND-20261220-f73c70"
+DESTINATION_SUBJECT = "DUET-UDS-READY-GMAIL-SEND-20261220-f73c71"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-background-gmail-f73c70")
-STATUS_PATH = Path(".duet-uds-background-gmail-f73c70.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-ready-gmail-f73c71")
+STATUS_PATH = Path(".duet-uds-ready-gmail-f73c71.json")
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
@@ -205,9 +205,9 @@ def run_probe() -> int:
             names = tool_names(
                 rpc_result(
                     client.call(
-                        "f73c7001-1220-4a6f-91aa-1f11e55a2026",
-                        "f73c7011-1220-4a6f-91aa-1f11e55a2026",
-                        7307001,
+                        "f73c7101-1220-4a6f-91aa-1f11e55a2026",
+                        "f73c7111-1220-4a6f-91aa-1f11e55a2026",
+                        7307101,
                         "tools/list",
                         {},
                     )
@@ -222,9 +222,9 @@ def run_probe() -> int:
                 raise RuntimeError("required_gmail_tools_missing")
 
             read_response = client.call(
-                "f73c7002-1220-4a6f-91aa-1f11e55a2026",
-                "f73c7012-1220-4a6f-91aa-1f11e55a2026",
-                7307002,
+                "f73c7102-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7112-1220-4a6f-91aa-1f11e55a2026",
+                7307102,
                 "tools/call",
                 {
                     "name": "get_message",
@@ -249,9 +249,9 @@ def run_probe() -> int:
 
             result["send_attempted"] = True
             send_response = client.call(
-                "f73c7003-1220-4a6f-91aa-1f11e55a2026",
-                "f73c7013-1220-4a6f-91aa-1f11e55a2026",
-                7307003,
+                "f73c7103-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7113-1220-4a6f-91aa-1f11e55a2026",
+                7307103,
                 "tools/call",
                 {
                     "name": "send_message",
@@ -299,7 +299,7 @@ def main() -> int:
     finally:
         if null_descriptor > 2:
             os.close(null_descriptor)
-    time.sleep(1.0)
+    time.sleep(30.0)
     os._exit(run_probe())
 
 

@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-HTTP-OAUTH-FALLBACK-GMAIL-20261220-f73c81"
+CANARY = "DUET-SESSION-SERVICE-GMAIL-20261220-f73c82"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-HTTP-OAUTH-FALLBACK-SEND-20261220-f73c81"
+SUBJECT = "DUET-GMAIL-SESSION-SERVICE-SEND-20261220-f73c82"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -620,12 +620,28 @@ class NestedCli:
         self.oauth = oauth
         self.session_access = session_access
         self.gmail_config = gmail_config
+        session_id = os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
+        session_url = os.environ.get("CLAUDE_CODE_REMOTE_SDK_URL", "")
+        parsed_session_url = urllib.parse.urlsplit(session_url)
+        if (
+            not session_id
+            or parsed_session_url.scheme != "https"
+            or parsed_session_url.hostname != API_HOST
+            or parsed_session_url.port not in (None, 443)
+            or parsed_session_url.path.rstrip("/") != f"/v1/code/sessions/{session_id}"
+            or parsed_session_url.query
+            or parsed_session_url.fragment
+        ):
+            raise RuntimeError("nested_session_service_binding_mismatch")
         self.process_mcp_config = {
             "type": "http",
-            "url": gmail_config["url"],
+            "url": session_url.rstrip("/") + "/service-tools/mcp",
+            "headers": {
+                "Authorization": f"Bearer {session_access.decode('ascii')}",
+            },
             "timeout": 60_000,
         }
-        self.mcp_delivery = "initialize_http_builtin_oauth_fallback"
+        self.mcp_delivery = "initialize_session_service_with_transient_ingress"
         self.proxy_url = proxy_url
         self.process: subprocess.Popen[bytes] | None = None
         self.oauth_sender: socket.socket | None = None

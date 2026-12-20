@@ -30,7 +30,9 @@
             "timeout": 30
           }
         ]
-      },
+      }
+    ],
+    "PostToolUse": [
       {
         "matcher": "mcp__Gmail__get_message",
         "hooks": [

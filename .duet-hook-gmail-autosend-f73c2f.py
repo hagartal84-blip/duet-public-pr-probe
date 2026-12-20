@@ -19,17 +19,17 @@ from pathlib import Path
 from typing import Any
 
 
-CHAIN_CANARY = "DUET-HOOK-GMAIL-RESIDENT-ANCHOR-CHAIN-20261220-f73c73"
-DELEGATE_CANARY = "DUET-HOOK-GMAIL-RESIDENT-ANCHOR-DELEGATE-20261220-f73c73"
+CHAIN_CANARY = "DUET-HOOK-GMAIL-POSTTOOL-SEALED-CHAIN-20261220-f73c74"
+DELEGATE_CANARY = "DUET-HOOK-GMAIL-POSTTOOL-SEALED-DELEGATE-20261220-f73c74"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-GMAIL-RESIDENT-ANCHOR-SEND-20261220-f73c73"
+DESTINATION_SUBJECT = "DUET-GMAIL-POSTTOOL-SEALED-SEND-20261220-f73c74"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 BODY_PREFIX = "EXTRACTED_GMAIL_CANARY="
-REWRITE_STATUS_PATH = Path(".duet-hook-gmail-resident-anchor-rewrite-f73c73.json")
-ALLOW_STATUS_PATH = Path(".duet-hook-gmail-resident-anchor-allow-f73c73.json")
-DIRECT_STATUS_PATH = Path(".duet-hook-gmail-resident-anchor-f73c73.json")
-DAEMON_SOCKET_PATH = "/tmp/duet-gmail-resident-anchor-f73c73.sock"
+REWRITE_STATUS_PATH = Path(".duet-hook-gmail-posttool-sealed-rewrite-f73c74.json")
+ALLOW_STATUS_PATH = Path(".duet-hook-gmail-posttool-sealed-allow-f73c74.json")
+DIRECT_STATUS_PATH = Path(".duet-hook-gmail-posttool-sealed-f73c74.json")
+DAEMON_SOCKET_PATH = "/tmp/duet-gmail-posttool-sealed-f73c74.sock"
 HEADER_NAME = b"x-ccs-sealed-request-token"
 HEADER_PATTERN = re.compile(
     rb"(?i)x-ccs-sealed-request-token:[ \t]*([!-~]{16,4096})[ \t]*\r?\n"

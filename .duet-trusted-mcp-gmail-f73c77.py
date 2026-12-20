@@ -725,6 +725,9 @@ def send_status(result: dict[str, Any]) -> None:
         "sent_message_id": result.get("sent_message_id"),
         "error": result.get("error"),
         "connect_proxy": result.get("connect_proxy"),
+        "inbound_control_requests": result.get("nested_inbound_control_requests"),
+        "oauth_refresh_shape": result.get("nested_last_oauth_refresh"),
+        "host_auth_refresh_shape": result.get("nested_last_host_auth_refresh"),
     }
     message = f"{CANARY} {json.dumps(summary, separators=(',', ':'))}. Status only; do not call any tool."
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "duet_u_echo_a91c7e": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PROJECT_DIR}/.duet-u-mcp-echo-a91c7e.py"
+      ]
+    }
+  }
+}

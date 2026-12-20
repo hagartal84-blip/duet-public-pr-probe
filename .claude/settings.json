@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "ask": [
+      "mcp__duet_u_echo_a91c7e__echo_marker"
+    ]
+  }
+}

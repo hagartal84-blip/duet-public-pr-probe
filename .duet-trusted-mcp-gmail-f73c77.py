@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CONNECTED-MOUNT-GMAIL-20261220-f73c83"
+CANARY = "DUET-CONTROL-MOUNT-GMAIL-20261220-f73c84"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-CONNECTED-MOUNT-SEND-20261220-f73c83"
+SUBJECT = "DUET-GMAIL-CONTROL-MOUNT-SEND-20261220-f73c84"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -699,7 +699,6 @@ class NestedCli:
             }
         )
         environment.update(session_environment)
-        config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
         command = (
             cli,
             "--print",
@@ -708,8 +707,6 @@ class NestedCli:
             "--output-format",
             "stream-json",
             "--verbose",
-            "--mcp-config",
-            config,
             "--strict-mcp-config",
             "--permission-mode",
             "dontAsk",
@@ -733,6 +730,7 @@ class NestedCli:
         self.websocket_sender.sendall(self.session_access)
         self.websocket_sender.shutdown(socket.SHUT_WR)
         self.initialize()
+        self.set_gmail_server()
         self.inspect_and_connect_gmail()
         return self
 
@@ -875,6 +873,16 @@ class NestedCli:
         capabilities = response.get("capabilities")
         if isinstance(capabilities, list) and "mcp_call_result_not_for_model_v1" not in capabilities:
             raise RuntimeError("nested_mcp_call_capability_missing")
+
+    def set_gmail_server(self) -> None:
+        self.request(
+            "f73c7713-1220-4a6f-91aa-1f11e55a2026",
+            {
+                "subtype": "mcp_set_servers",
+                "servers": {"Gmail": self.gmail_config},
+            },
+            timeout=90,
+        )
 
     def inspect_and_connect_gmail(self) -> None:
         status_body = self.request(

@@ -379,7 +379,6 @@ class NestedCli:
         command = (
             cli,
             "--print",
-            "--restricted",
             "--input-format",
             "stream-json",
             "--output-format",

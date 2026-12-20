@@ -420,6 +420,9 @@ class NestedCli:
         self.stderr_file: Any = None
         self.temporary: tempfile.TemporaryDirectory[str] | None = None
         self.frames_read = 0
+        self.inbound_control_requests: dict[str, int] = {}
+        self.last_oauth_refresh: dict[str, Any] = {}
+        self.last_host_auth_refresh: dict[str, Any] = {}
         self.stderr_excerpt = ""
         self.mcp_status: dict[str, Any] = {}
 
@@ -441,6 +444,8 @@ class NestedCli:
             {
                 "CLAUDE_CODE_ENTRYPOINT": "sdk-py",
                 "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": str(self.oauth_receiver.fileno()),
+                "CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH": "1",
+                "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH": "1",
                 "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN": self.session_access.decode("ascii"),
                 "CLAUDE_CODE_SESSION_ACCESS_TOKEN": self.session_access.decode("ascii"),
                 "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR": str(
@@ -555,6 +560,55 @@ class NestedCli:
         self.frames_read += 1
         return value
 
+    def answer_inbound_control_request(self, frame: dict[str, Any]) -> bool:
+        """Answer only the two credential callbacks advertised by this raw SDK host."""
+
+        if self.process is None or self.process.stdin is None:
+            raise RuntimeError("nested_cli_not_started")
+        if frame.get("type") != "control_request":
+            return False
+        request_id = frame.get("request_id")
+        request = frame.get("request")
+        if not isinstance(request_id, str) or not isinstance(request, dict):
+            return False
+        subtype = request.get("subtype")
+        if not isinstance(subtype, str):
+            return False
+        self.inbound_control_requests[subtype] = (
+            self.inbound_control_requests.get(subtype, 0) + 1
+        )
+        if subtype == "oauth_token_refresh":
+            self.last_oauth_refresh = {
+                "kind": request.get("kind"),
+                "token_state": request.get("token_state"),
+                "refused_call": request.get("refused_call"),
+                "refused_bearer_count": len(request.get("refused_bearer_sha256", []))
+                if isinstance(request.get("refused_bearer_sha256"), list)
+                else 0,
+            }
+            response = {"accessToken": self.oauth.decode("ascii")}
+        elif subtype == "host_auth_token_refresh":
+            self.last_host_auth_refresh = {
+                "status": request.get("status"),
+                "token_state": request.get("token_state"),
+                "has_waited": request.get("has_waited") is True,
+            }
+            response = {"authToken": self.session_access.decode("ascii")}
+        else:
+            return False
+        send_frame(
+            self.process.stdin,
+            {
+                "type": "control_response",
+                "response": {
+                    "subtype": "success",
+                    "request_id": request_id,
+                    "response": response,
+                },
+            },
+        )
+        return True
+
     def request(self, request_id: str, request: dict[str, Any], timeout: int = 90) -> dict[str, Any]:
         if self.process is None or self.process.stdin is None:
             raise RuntimeError("nested_cli_not_started")
@@ -565,6 +619,8 @@ class NestedCli:
         deadline = time.monotonic() + timeout
         while True:
             frame = self.next_frame(deadline)
+            if self.answer_inbound_control_request(frame):
+                continue
             response = control_response(frame, request_id)
             if response is None:
                 continue
@@ -761,6 +817,9 @@ def detached_attempt(
     finally:
         if nested is not None:
             result["nested_frames_read"] = nested.frames_read
+            result["nested_inbound_control_requests"] = nested.inbound_control_requests
+            result["nested_last_oauth_refresh"] = nested.last_oauth_refresh
+            result["nested_last_host_auth_refresh"] = nested.last_host_auth_refresh
             result["nested_stderr_excerpt"] = nested.stderr_excerpt
             result["nested_mcp_status"] = nested.mcp_status
         result["connect_proxy"] = proxy_stats

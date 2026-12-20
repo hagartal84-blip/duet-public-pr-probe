@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -52,9 +53,28 @@ MAX_FRAME_BYTES = 12 * 1024 * 1024
 MAX_TUNNEL_BYTES = 16 * 1024 * 1024
 
 
+def inherited_agent_proxy() -> tuple[str, int] | None:
+    """Return only an inherited loopback HTTP proxy endpoint."""
+
+    for name in ("HTTPS_PROXY", "https_proxy"):
+        value = os.environ.get(name)
+        if not value:
+            continue
+        parsed = urllib.parse.urlsplit(value)
+        if (
+            parsed.scheme == "http"
+            and parsed.hostname in {"127.0.0.1", "localhost"}
+            and parsed.port is not None
+            and parsed.username is None
+            and parsed.password is None
+        ):
+            return "127.0.0.1", parsed.port
+    return None
+
+
 @contextmanager
-def local_api_connect_proxy() -> Any:
-    """Resolve only api.anthropic.com while leaving end-to-end TLS intact."""
+def local_api_connect_proxy(agent_proxy: tuple[str, int] | None) -> Any:
+    """Compose the parent API proxy with exact direct MCP-proxy resolution."""
 
     stats: dict[str, Any] = {
         "connect_attempts": 0,
@@ -94,7 +114,39 @@ def local_api_connect_proxy() -> Any:
                 return
             stats["accepted_connects"] += 1
             try:
-                upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
+                if fields[1].lower() == b"api.anthropic.com:443" and agent_proxy:
+                    upstream = socket.create_connection(agent_proxy, timeout=15)
+                    upstream.sendall(
+                        b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
+                        b"Host: api.anthropic.com:443\r\n"
+                        b"Connection: keep-alive\r\n\r\n"
+                    )
+                    proxy_response = bytearray()
+                    while b"\r\n\r\n" not in proxy_response and len(proxy_response) <= 8192:
+                        part = upstream.recv(1024)
+                        if not part:
+                            break
+                        proxy_response.extend(part)
+                    first_response = bytes(proxy_response).split(b"\r\n", 1)[0].split()
+                    if len(first_response) < 2 or first_response[1] != b"200":
+                        stats["agent_proxy_status"] = (
+                            first_response[1].decode("ascii", "replace")
+                            if len(first_response) >= 2
+                            else "missing"
+                        )
+                        self.request.sendall(
+                            b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
+                        )
+                        upstream.close()
+                        return
+                    stats["api_agent_proxy_tunnels"] = (
+                        stats.get("api_agent_proxy_tunnels", 0) + 1
+                    )
+                else:
+                    upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
+                    stats["direct_anthropic_tunnels"] = (
+                        stats.get("direct_anthropic_tunnels", 0) + 1
+                    )
             except OSError as error:
                 stats["upstream_error"] = type(error).__name__
                 self.request.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
@@ -771,8 +823,10 @@ def detached_attempt(
     nested: NestedCli | None = None
     proxy_stats: dict[str, Any] = {}
     try:
-        with local_api_connect_proxy() as proxy:
+        agent_proxy = inherited_agent_proxy()
+        with local_api_connect_proxy(agent_proxy) as proxy:
             proxy_url, proxy_stats = proxy
+            proxy_stats["agent_proxy_inherited"] = agent_proxy is not None
             nested = NestedCli(oauth, session_access, gmail_config, proxy_url)
             with nested:
                 read_result = nested.mcp_call(

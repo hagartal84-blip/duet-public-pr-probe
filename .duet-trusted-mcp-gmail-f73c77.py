@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-HTTP-MOUNT-GMAIL-20261220-f73c80"
+CANARY = "DUET-HTTP-OAUTH-FALLBACK-GMAIL-20261220-f73c81"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-HTTP-MOUNT-SEND-20261220-f73c80"
+SUBJECT = "DUET-GMAIL-HTTP-OAUTH-FALLBACK-SEND-20261220-f73c81"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -623,12 +623,9 @@ class NestedCli:
         self.process_mcp_config = {
             "type": "http",
             "url": gmail_config["url"],
-            "headers": {
-                "Authorization": f"Bearer {oauth.decode('ascii')}",
-            },
             "timeout": 60_000,
         }
-        self.mcp_delivery = "initialize_http_with_transient_oauth"
+        self.mcp_delivery = "initialize_http_builtin_oauth_fallback"
         self.proxy_url = proxy_url
         self.process: subprocess.Popen[bytes] | None = None
         self.oauth_sender: socket.socket | None = None

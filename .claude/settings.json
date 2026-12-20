@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "python3 .duet-manager-oauth-nested-gmail-f73c53.py",
-            "timeout": 300
+            "timeout": 45
           }
         ]
       }

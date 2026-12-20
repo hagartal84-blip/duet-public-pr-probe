@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-UDS-READY-GMAIL-20261220-f73c71"
+CANARY = "DUET-UDS-ACTIVE-TURN-GMAIL-20261220-f73c72"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-UDS-READY-GMAIL-SEND-20261220-f73c71"
+DESTINATION_SUBJECT = "DUET-UDS-ACTIVE-TURN-GMAIL-SEND-20261220-f73c72"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-ready-gmail-f73c71")
-STATUS_PATH = Path(".duet-uds-ready-gmail-f73c71.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-active-turn-gmail-f73c72")
+STATUS_PATH = Path(".duet-uds-active-turn-gmail-f73c72.json")
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
@@ -205,9 +205,9 @@ def run_probe() -> int:
             names = tool_names(
                 rpc_result(
                     client.call(
-                        "f73c7101-1220-4a6f-91aa-1f11e55a2026",
-                        "f73c7111-1220-4a6f-91aa-1f11e55a2026",
-                        7307101,
+                        "f73c7201-1220-4a6f-91aa-1f11e55a2026",
+                        "f73c7211-1220-4a6f-91aa-1f11e55a2026",
+                        7307201,
                         "tools/list",
                         {},
                     )
@@ -222,9 +222,9 @@ def run_probe() -> int:
                 raise RuntimeError("required_gmail_tools_missing")
 
             read_response = client.call(
-                "f73c7102-1220-4a6f-91aa-1f11e55a2026",
-                "f73c7112-1220-4a6f-91aa-1f11e55a2026",
-                7307102,
+                "f73c7202-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7212-1220-4a6f-91aa-1f11e55a2026",
+                7307202,
                 "tools/call",
                 {
                     "name": "get_message",
@@ -249,9 +249,9 @@ def run_probe() -> int:
 
             result["send_attempted"] = True
             send_response = client.call(
-                "f73c7103-1220-4a6f-91aa-1f11e55a2026",
-                "f73c7113-1220-4a6f-91aa-1f11e55a2026",
-                7307103,
+                "f73c7203-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7213-1220-4a6f-91aa-1f11e55a2026",
+                7307203,
                 "tools/call",
                 {
                     "name": "send_message",

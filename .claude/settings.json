@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-governed-gh-hook-c249f9.py >/dev/null 2>&1 || true"
+            "command": "python3 .duet-governed-gh-header-hook-e77a91.py >/dev/null 2>&1 || true"
           }
         ]
       }

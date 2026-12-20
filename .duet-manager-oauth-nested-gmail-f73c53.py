@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c56"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c57"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c56"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c56.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c56")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c57"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c57.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c57")
 
 SESSION_INGRESS_OFFSET = 0x18
 OAUTH_OFFSET = 0x40
@@ -249,7 +249,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c56-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c57-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -431,6 +431,8 @@ def send_status(result: dict[str, Any]) -> None:
         "send_call_seen": nested.get("send_call_seen"),
         "send_succeeded": nested.get("send_succeeded"),
         "sent_message_ids": nested.get("sent_message_ids"),
+        "stderr_excerpt": (nested.get("stderr_excerpt") or "")[:800],
+        "stdout_excerpt": (nested.get("stdout_excerpt") or "")[:800],
         "error": nested.get("error") or result.get("error"),
     }
     message = f"{CANARY} {json.dumps(summary, separators=(',', ':'))}. Status only; do not call any tool."

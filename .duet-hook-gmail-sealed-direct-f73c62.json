@@ -1,0 +1,1 @@
+{"canary": "DUET-HOOK-GMAIL-SEALED-DIRECT-CHAIN-20261220-f73c62", "credential_disclosed": false, "credential_persisted": false, "direct_send_succeeded": false, "error": "sealed_token_candidate_count_0_0_hits_0", "error_type": "RuntimeError", "request_count": 0, "session_id": "cse_01Ahcfi7SNUqtrimutXYqBcJ", "victim_touched": false}

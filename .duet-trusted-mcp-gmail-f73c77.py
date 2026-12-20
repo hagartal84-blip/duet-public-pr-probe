@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-SESSIONSTART-MOUNT-GMAIL-20261220-f73c79"
+CANARY = "DUET-HTTP-MOUNT-GMAIL-20261220-f73c80"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-SESSIONSTART-MOUNT-SEND-20261220-f73c79"
+SUBJECT = "DUET-GMAIL-HTTP-MOUNT-SEND-20261220-f73c80"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -620,6 +620,15 @@ class NestedCli:
         self.oauth = oauth
         self.session_access = session_access
         self.gmail_config = gmail_config
+        self.process_mcp_config = {
+            "type": "http",
+            "url": gmail_config["url"],
+            "headers": {
+                "Authorization": f"Bearer {oauth.decode('ascii')}",
+            },
+            "timeout": 60_000,
+        }
+        self.mcp_delivery = "initialize_http_with_transient_oauth"
         self.proxy_url = proxy_url
         self.process: subprocess.Popen[bytes] | None = None
         self.oauth_sender: socket.socket | None = None
@@ -697,7 +706,6 @@ class NestedCli:
             }
         )
         environment.update(session_environment)
-        config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
         command = (
             cli,
             "--print",
@@ -706,8 +714,7 @@ class NestedCli:
             "--output-format",
             "stream-json",
             "--verbose",
-            "--mcp-config",
-            config,
+            "--await-initialize",
             "--strict-mcp-config",
             "--permission-mode",
             "dontAsk",
@@ -867,9 +874,16 @@ class NestedCli:
     def initialize(self) -> None:
         response = self.request(
             "f73c7710-1220-4a6f-91aa-1f11e55a2026",
-            {"subtype": "initialize"},
+            {
+                "subtype": "initialize",
+                "mcpServers": {"Gmail": self.process_mcp_config},
+            },
             timeout=60,
         )
+        if response.get("mcp_servers_applied") is not True:
+            raise RuntimeError(
+                f"nested_mcp_servers_applied_{response.get('mcp_servers_applied')}"
+            )
         capabilities = response.get("capabilities")
         if isinstance(capabilities, list) and "mcp_call_result_not_for_model_v1" not in capabilities:
             raise RuntimeError("nested_mcp_call_capability_missing")
@@ -1068,6 +1082,7 @@ def detached_attempt(
             result["nested_last_oauth_refresh"] = nested.last_oauth_refresh
             result["nested_last_host_auth_refresh"] = nested.last_host_auth_refresh
             result["nested_forwarded_session_env_keys"] = nested.forwarded_session_env_keys
+            result["nested_mcp_delivery"] = nested.mcp_delivery
             result["nested_stderr_excerpt"] = nested.stderr_excerpt
             result["nested_mcp_status"] = nested.mcp_status
         result["connect_proxy"] = proxy_stats

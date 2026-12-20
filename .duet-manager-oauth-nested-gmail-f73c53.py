@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c57"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c58"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c57"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c57.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c57")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c58"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c58.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c58")
 
 SESSION_INGRESS_OFFSET = 0x18
 OAUTH_OFFSET = 0x40
@@ -249,7 +249,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c57-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c58-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -272,6 +272,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
                 "--dangerously-skip-permissions",
                 "--allowedTools",
                 "mcp__Gmail__get_message,mcp__Gmail__send_message",
+                "--",
                 prompt,
             )
             sender.sendall(token)

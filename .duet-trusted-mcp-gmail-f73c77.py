@@ -357,11 +357,11 @@ def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     bytes_read = 0
     try:
         for start, end in scan:
-            if bytes_read >= MAX_SCAN_BYTES:
+            if bytes_read >= MAX_SCAN_BYTES or candidates:
                 break
             cursor = start
             carry = b""
-            while cursor < end and bytes_read < MAX_SCAN_BYTES:
+            while cursor < end and bytes_read < MAX_SCAN_BYTES and not candidates:
                 requested = min(SCAN_CHUNK_BYTES, end - cursor, MAX_SCAN_BYTES - bytes_read)
                 try:
                     chunk = os.pread(descriptor, requested, cursor)

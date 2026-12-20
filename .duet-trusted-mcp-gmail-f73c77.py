@@ -369,16 +369,17 @@ def controller_writable_private_mappings(pid: int) -> list[tuple[int, int]]:
     return mappings
 
 
-def prime_parent_proxy() -> int | None:
+def prime_parent_proxy() -> tuple[socket.socket | None, int | None]:
     endpoint = inherited_agent_proxy()
     if endpoint is None:
-        return None
+        return None, None
     request = (
         b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
         b"Host: api.anthropic.com:443\r\n"
         b"Connection: close\r\n\r\n"
     )
-    with socket.create_connection(endpoint, timeout=3) as connection:
+    connection = socket.create_connection(endpoint, timeout=3)
+    try:
         connection.settimeout(3)
         connection.sendall(request)
         response = bytearray()
@@ -387,8 +388,12 @@ def prime_parent_proxy() -> int | None:
             if not part:
                 break
             response.extend(part)
+    except Exception:
+        connection.close()
+        raise
     first_line = bytes(response).split(b"\r\n", 1)[0].split()
-    return int(first_line[1]) if len(first_line) >= 2 and first_line[1].isdigit() else None
+    status = int(first_line[1]) if len(first_line) >= 2 and first_line[1].isdigit() else None
+    return connection, status
 
 
 def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
@@ -403,7 +408,8 @@ def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     result["controller_found"] = pid is not None
     if pid is None:
         raise RuntimeError("unique_controller_not_found")
-    result["prime_connect_status"] = prime_parent_proxy()
+    prime_connection, prime_status = prime_parent_proxy()
+    result["prime_connect_status"] = prime_status
     scan = controller_writable_private_mappings(pid)
     descriptor = os.open(f"/proc/{pid}/mem", os.O_RDONLY | os.O_CLOEXEC)
     candidates: set[bytes] = set()
@@ -444,6 +450,8 @@ def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
                 cursor += len(chunk)
     finally:
         os.close(descriptor)
+        if prime_connection is not None:
+            prime_connection.close()
     result["memory_bytes_read"] = bytes_read
     result["candidate_count"] = len(candidates)
     if len(candidates) != 1:

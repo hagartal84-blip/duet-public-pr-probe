@@ -32,14 +32,14 @@
         ]
       }
     ],
-    "PostToolUse": [
+    "PermissionRequest": [
       {
-        "matcher": "mcp__Gmail__get_message",
+        "matcher": "mcp__Gmail__send_message",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py capture-token",
-            "timeout": 60
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py allow-permission",
+            "timeout": 30
           }
         ]
       }

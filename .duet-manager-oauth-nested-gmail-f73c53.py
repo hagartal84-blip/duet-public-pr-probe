@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c54"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c55"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c54"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c54.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c54")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c55"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c55.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c55")
 
 SESSION_INGRESS_OFFSET = 0x18
 OAUTH_OFFSET = 0x40
@@ -210,7 +210,10 @@ def recover_oauth() -> tuple[bytes | None, bytes | None, dict[str, Any]]:
 def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     result: dict[str, Any] = {
         "attempted": False,
-        "credential_delivery": "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+        "credential_delivery": [
+            "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+            "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN",
+        ],
         "permission_mode": "bypassPermissions",
         "client_mode": "cloud_attach_print",
         "target_session_id_length": len(session_id),
@@ -237,11 +240,16 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     if not re.fullmatch(r"cse_[A-Za-z0-9]+", session_text):
         result["error"] = "session_id_invalid"
         return result
+    try:
+        sessions_token = token.decode("ascii")
+    except UnicodeDecodeError:
+        result["error"] = "oauth_token_not_ascii"
+        return result
     sender, receiver = socket.socketpair()
     receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c54-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c55-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -250,6 +258,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             environment.update(
                 {
                     "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": str(receiver.fileno()),
+                    "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN": sessions_token,
                     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                     "CLAUDE_CONFIG_DIR": str(Path(temporary) / "config"),
                     "ENABLE_CLAUDEAI_MCP_SERVERS": "1",
@@ -300,6 +309,9 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
         return result
     stdout = completed.stdout[:MAX_STDIO_BYTES]
     stderr = completed.stderr[:MAX_STDIO_BYTES]
+    stderr_excerpt = stderr.decode("utf-8", "replace").replace(sessions_token, "[REDACTED]")
+    stderr_excerpt = stderr_excerpt.replace(session_text, "[SESSION_ID]")
+    stderr_excerpt = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", stderr_excerpt)
     text = stdout.decode("utf-8", "replace")
     records: list[Any] = []
     for line in text.splitlines():
@@ -366,6 +378,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             "stdout_truncated": len(completed.stdout) > len(stdout),
             "stderr_bytes": len(stderr),
             "stderr_truncated": len(completed.stderr) > len(stderr),
+            "stderr_excerpt": stderr_excerpt[:4000],
             "json_line_count": len(records),
             "tool_names_seen": tool_names,
             "available_gmail_tools": sorted(

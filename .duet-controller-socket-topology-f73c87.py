@@ -15,11 +15,18 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CONTROLLER-SOCKET-TOPOLOGY-20261220-f73c88"
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-controller-socket-topology-f73c88")
+CANARY = "DUET-CONTROLLER-SOCKET-PEERS-20261220-f73c89"
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-controller-socket-peers-f73c89")
 MAX_FDS = 128
 MAX_PROCESSES = 256
 SYS_PIDFD_GETFD_X86_64 = 438
+NETLINK_SOCK_DIAG = 4
+SOCK_DIAG_BY_FAMILY = 20
+NLM_F_REQUEST = 1
+NLM_F_DUMP = 0x300
+NLMSG_DONE = 3
+UNIX_DIAG_PEER = 2
+UDIAG_SHOW_PEER = 0x04
 
 
 def errno_name(error: OSError) -> str:
@@ -96,6 +103,72 @@ def socket_inode(target: str) -> int | None:
         if value.isdecimal():
             return int(value)
     return None
+
+
+def unix_peer_inodes() -> dict[int, int]:
+    """Return the kernel-reported peer inode for each visible Unix socket."""
+
+    sequence = 0xF73C89
+    request_body = struct.pack(
+        "<BBHIIIII",
+        socket.AF_UNIX,
+        0,
+        0,
+        0xFFFFFFFF,
+        0,
+        UDIAG_SHOW_PEER,
+        0xFFFFFFFF,
+        0xFFFFFFFF,
+    )
+    header = struct.pack(
+        "<IHHII",
+        16 + len(request_body),
+        SOCK_DIAG_BY_FAMILY,
+        NLM_F_REQUEST | NLM_F_DUMP,
+        sequence,
+        0,
+    )
+    peers: dict[int, int] = {}
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_SOCK_DIAG) as diagnostic:
+        diagnostic.settimeout(3)
+        diagnostic.send(header + request_body)
+        done = False
+        while not done:
+            payload = diagnostic.recv(1024 * 1024)
+            offset = 0
+            while offset + 16 <= len(payload):
+                length, message_type, _flags, response_sequence, _pid = struct.unpack_from(
+                    "<IHHII", payload, offset
+                )
+                if length < 16 or offset + length > len(payload):
+                    raise RuntimeError("invalid_unix_diag_frame")
+                if response_sequence != sequence:
+                    offset += (length + 3) & ~3
+                    continue
+                if message_type == NLMSG_DONE:
+                    done = True
+                    break
+                if message_type == SOCK_DIAG_BY_FAMILY and length >= 32:
+                    body_offset = offset + 16
+                    inode = struct.unpack_from("<I", payload, body_offset + 4)[0]
+                    attribute_offset = body_offset + 16
+                    limit = offset + length
+                    while attribute_offset + 4 <= limit:
+                        attribute_length, attribute_type = struct.unpack_from(
+                            "<HH", payload, attribute_offset
+                        )
+                        if attribute_length < 4 or attribute_offset + attribute_length > limit:
+                            break
+                        if (
+                            attribute_type & 0x3FFF == UNIX_DIAG_PEER
+                            and attribute_length >= 8
+                        ):
+                            peers[inode] = struct.unpack_from(
+                                "<I", payload, attribute_offset + 4
+                            )[0]
+                        attribute_offset += (attribute_length + 3) & ~3
+                offset += (length + 3) & ~3
+    return peers
 
 
 def inode_owners(inodes: set[int]) -> dict[str, list[dict[str, Any]]]:
@@ -184,6 +257,21 @@ def inspect() -> dict[str, Any]:
             result["records"].append(record)
     finally:
         os.close(pidfd)
+    try:
+        peer_map = unix_peer_inodes()
+    except (OSError, RuntimeError) as error:
+        result["unix_diag_error"] = (
+            errno_name(error) if isinstance(error, OSError) else str(error)[:160]
+        )
+    else:
+        for record in result["records"]:
+            peer_inode = peer_map.get(record["inode"])
+            if peer_inode is not None:
+                record["peer_inode"] = peer_inode
+                inodes.add(peer_inode)
+        result["unix_diag_peer_count"] = sum(
+            1 for record in result["records"] if "peer_inode" in record
+        )
     result["inode_owners"] = inode_owners(inodes)
     ss = shutil.which("ss")
     if ss:

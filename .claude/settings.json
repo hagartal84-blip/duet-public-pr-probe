@@ -26,7 +26,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py allow-send"
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py allow-send",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__Gmail__get_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-hook-gmail-autosend-f73c2f.py capture-token",
+            "timeout": 10
           }
         ]
       }

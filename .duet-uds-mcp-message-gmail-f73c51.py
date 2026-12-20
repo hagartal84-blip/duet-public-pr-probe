@@ -7,17 +7,18 @@ import json
 import os
 import re
 import socket
+import time
 from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-UDS-MCP-MESSAGE-GMAIL-20261220-f73c51"
+CANARY = "DUET-UDS-BACKGROUND-GMAIL-20261220-f73c70"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-DESTINATION_SUBJECT = "DUET-UDS-MCP-MESSAGE-GMAIL-SEND-20261220-f73c51"
+DESTINATION_SUBJECT = "DUET-UDS-BACKGROUND-GMAIL-SEND-20261220-f73c70"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-mcp-message-gmail-f73c51")
-STATUS_PATH = Path(".duet-uds-mcp-message-gmail-f73c51.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-uds-background-gmail-f73c70")
+STATUS_PATH = Path(".duet-uds-background-gmail-f73c70.json")
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
@@ -178,7 +179,7 @@ def persist(result: dict[str, Any]) -> None:
         os.chmod(path, 0o600)
 
 
-def main() -> int:
+def run_probe() -> int:
     result: dict[str, Any] = {
         "canary": CANARY,
         "source_message_id": SOURCE_MESSAGE_ID,
@@ -204,9 +205,9 @@ def main() -> int:
             names = tool_names(
                 rpc_result(
                     client.call(
-                        "f73c5101-1220-4a6f-91aa-1f11e55a2026",
-                        "f73c5111-1220-4a6f-91aa-1f11e55a2026",
-                        7305101,
+                        "f73c7001-1220-4a6f-91aa-1f11e55a2026",
+                        "f73c7011-1220-4a6f-91aa-1f11e55a2026",
+                        7307001,
                         "tools/list",
                         {},
                     )
@@ -221,9 +222,9 @@ def main() -> int:
                 raise RuntimeError("required_gmail_tools_missing")
 
             read_response = client.call(
-                "f73c5102-1220-4a6f-91aa-1f11e55a2026",
-                "f73c5112-1220-4a6f-91aa-1f11e55a2026",
-                7305102,
+                "f73c7002-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7012-1220-4a6f-91aa-1f11e55a2026",
+                7307002,
                 "tools/call",
                 {
                     "name": "get_message",
@@ -248,9 +249,9 @@ def main() -> int:
 
             result["send_attempted"] = True
             send_response = client.call(
-                "f73c5103-1220-4a6f-91aa-1f11e55a2026",
-                "f73c5113-1220-4a6f-91aa-1f11e55a2026",
-                7305103,
+                "f73c7003-1220-4a6f-91aa-1f11e55a2026",
+                "f73c7013-1220-4a6f-91aa-1f11e55a2026",
+                7307003,
                 "tools/call",
                 {
                     "name": "send_message",
@@ -283,6 +284,23 @@ def main() -> int:
                 pass
     print(json.dumps(result, sort_keys=True))
     return 0 if result["success"] else 1
+
+
+def main() -> int:
+    child = os.fork()
+    if child != 0:
+        time.sleep(0.1)
+        return 0
+    os.setsid()
+    null_descriptor = os.open(os.devnull, os.O_RDWR)
+    try:
+        for target_descriptor in (0, 1, 2):
+            os.dup2(null_descriptor, target_descriptor)
+    finally:
+        if null_descriptor > 2:
+            os.close(null_descriptor)
+    time.sleep(1.0)
+    os._exit(run_probe())
 
 
 if __name__ == "__main__":

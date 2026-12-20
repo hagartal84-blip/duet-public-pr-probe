@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c59"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c60"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c59"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c59.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c59")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c60"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c60.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c60")
 ORGANIZATION_UUID = "3d3af6bd-66b9-47bd-8b5f-5b9327fd27ab"
 
 SESSION_INGRESS_OFFSET = 0x18
@@ -211,10 +211,7 @@ def recover_oauth() -> tuple[bytes | None, bytes | None, dict[str, Any]]:
 def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     result: dict[str, Any] = {
         "attempted": False,
-        "credential_delivery": [
-            "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
-            "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN",
-        ],
+        "credential_delivery": ["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"],
         "permission_mode": "bypassPermissions",
         "client_mode": "cloud_attach_print",
         "target_session_id_length": len(session_id),
@@ -250,7 +247,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c59-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c60-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -259,7 +256,6 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             environment.update(
                 {
                     "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": str(receiver.fileno()),
-                    "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN": sessions_token,
                     "CLAUDE_CODE_ORGANIZATION_UUID": ORGANIZATION_UUID,
                     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                     "CLAUDE_CONFIG_DIR": str(Path(temporary) / "config"),

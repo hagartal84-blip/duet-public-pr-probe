@@ -1,8 +1,8 @@
 {
   "hooks": {
-    "PreToolUse": [
+    "SessionStart": [
       {
-        "matcher": "Bash",
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",

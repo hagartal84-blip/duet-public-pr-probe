@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-trusted-mcp-gmail-f73c77.py",
+            "command": "python3 .duet-controller-socket-topology-f73c87.py",
             "timeout": 45
           }
         ]

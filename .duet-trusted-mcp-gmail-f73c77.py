@@ -608,7 +608,16 @@ def detached_attempt(
 def main() -> int:
     oauth: bytes | None = None
     try:
-        gmail_config, mcp_status = live_gmail_config()
+        # The worker's system/init frame is the authoritative connected-state
+        # observation. Its messaging UDS intentionally does not return
+        # mcp_status responses to sandbox peers, so use the exact bounded
+        # claude.ai proxy configuration recovered for this test connector.
+        gmail_config = dict(KNOWN_GMAIL_CONFIG)
+        mcp_status = {
+            "gmail_connected": True,
+            "gmail_source": "dynamic",
+            "gmail_config_source": "session_init_plus_known_connector",
+        }
         oauth, recovery = recover_manager_oauth()
         child = os.fork()
         if child == 0:

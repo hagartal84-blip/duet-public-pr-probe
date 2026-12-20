@@ -22,16 +22,20 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-TRUSTED-MCP-GMAIL-20261220-f73c77"
+CANARY = "DUET-SESSION-MOUNT-GMAIL-20261220-f73c78"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-TRUSTED-MCP-SEND-20261220-f73c77"
+SUBJECT = "DUET-GMAIL-SESSION-MOUNT-SEND-20261220-f73c78"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
     "type": "claudeai-proxy",
     "url": "https://api.anthropic.com/v1/toolbox/shttp/mcp/acccbca2-08bd-4dfb-b674-4e5bf375a057",
     "id": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
+    # Session-mounted connectors do not have to be rediscovered in this
+    # nested process's claude.ai connector directory. Without this internal
+    # mount flag, the same connected connector is downgraded to needs-auth.
+    "noDirectoryEntry": True,
 }
 API_HOST = "api.anthropic.com"
 MCP_PROXY_HOST = "mcp-proxy.anthropic.com"
@@ -118,17 +122,10 @@ def local_api_connect_proxy(
                 return
             stats["accepted_connects"] += 1
             try:
-                if fields[1].lower() in {
-                    b"api.anthropic.com:443",
-                    b"mcp-proxy.anthropic.com:443",
-                } and agent_proxy:
+                if fields[1].lower() == b"api.anthropic.com:443" and agent_proxy:
                     upstream = socket.create_connection(agent_proxy, timeout=15)
                     authority = fields[1]
-                    relay_authority = (
-                        b"api.anthropic.com:443"
-                        if authority.lower() == b"mcp-proxy.anthropic.com:443"
-                        else authority
-                    )
+                    relay_authority = authority
                     upstream.sendall(
                         b"CONNECT "
                         + relay_authority

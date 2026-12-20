@@ -338,6 +338,21 @@ def plausible_proxy_authorization(value: bytes) -> bool:
     )
 
 
+def controller_writable_private_mappings(pid: int) -> list[tuple[int, int]]:
+    raw = Path(f"/proc/{pid}/maps").read_bytes()
+    if len(raw) > MAX_MAPS_BYTES:
+        raise RuntimeError("controller_maps_too_large")
+    mappings: list[tuple[int, int]] = []
+    for line in raw.decode("utf-8", "replace").splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) < 5 or fields[1] != "rw-p":
+            continue
+        start_text, separator, end_text = fields[0].partition("-")
+        if separator:
+            mappings.append((int(start_text, 16), int(end_text, 16)))
+    return mappings
+
+
 def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     result: dict[str, Any] = {
         "controller_found": False,
@@ -350,7 +365,7 @@ def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     result["controller_found"] = pid is not None
     if pid is None:
         raise RuntimeError("unique_controller_not_found")
-    _, scan = memory_mappings(pid)
+    scan = controller_writable_private_mappings(pid)
     descriptor = os.open(f"/proc/{pid}/mem", os.O_RDONLY | os.O_CLOEXEC)
     candidates: set[bytes] = set()
     overlap = len(PROXY_AUTH_MARKER) + MAX_PROXY_AUTH_BYTES + 4

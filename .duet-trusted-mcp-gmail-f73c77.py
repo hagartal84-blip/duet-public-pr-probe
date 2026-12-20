@@ -33,6 +33,7 @@ KNOWN_GMAIL_CONFIG = {
     "id": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
 }
 API_HOST = "api.anthropic.com"
+MCP_PROXY_HOST = "mcp-proxy.anthropic.com"
 API_HOST_IPV4 = "160.79.104.10"
 ORGANIZATION_UUID = "3d3af6bd-66b9-47bd-8b5f-5b9327fd27ab"
 OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-trusted-mcp-gmail-f73c77")
@@ -84,6 +85,7 @@ def local_api_connect_proxy() -> Any:
                 or fields[1].lower()
                 not in {
                     b"api.anthropic.com:443",
+                    f"{MCP_PROXY_HOST}:443".encode(),
                     f"{API_HOST_IPV4}:443".encode(),
                 }
                 or fields[2] not in {b"HTTP/1.0", b"HTTP/1.1"}

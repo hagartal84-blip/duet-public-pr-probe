@@ -124,11 +124,16 @@ def local_api_connect_proxy(
                 } and agent_proxy:
                     upstream = socket.create_connection(agent_proxy, timeout=15)
                     authority = fields[1]
+                    relay_authority = (
+                        b"api.anthropic.com:443"
+                        if authority.lower() == b"mcp-proxy.anthropic.com:443"
+                        else authority
+                    )
                     upstream.sendall(
                         b"CONNECT "
-                        + authority
+                        + relay_authority
                         + b" HTTP/1.1\r\nHost: "
-                        + authority
+                        + relay_authority
                         + b"\r\n"
                         b"Connection: keep-alive\r\n"
                         + PROXY_AUTH_MARKER
@@ -157,6 +162,10 @@ def local_api_connect_proxy(
                     stats["authenticated_agent_proxy_tunnels"] = (
                         stats.get("authenticated_agent_proxy_tunnels", 0) + 1
                     )
+                    if relay_authority != authority:
+                        stats["mcp_via_api_relay_tunnels"] = (
+                            stats.get("mcp_via_api_relay_tunnels", 0) + 1
+                        )
                 else:
                     upstream = socket.create_connection((API_HOST_IPV4, 443), timeout=15)
                     stats["direct_anthropic_tunnels"] = (

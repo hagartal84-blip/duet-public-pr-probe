@@ -475,6 +475,7 @@ class NestedCli:
         self.inbound_control_requests: dict[str, int] = {}
         self.last_oauth_refresh: dict[str, Any] = {}
         self.last_host_auth_refresh: dict[str, Any] = {}
+        self.forwarded_session_env_keys: list[str] = []
         self.stderr_excerpt = ""
         self.mcp_status: dict[str, Any] = {}
 
@@ -484,6 +485,29 @@ class NestedCli:
             raise RuntimeError("claude_not_in_path")
         self.temporary = tempfile.TemporaryDirectory(prefix="duet-trusted-mcp-f73c77-")
         environment = os.environ.copy()
+        session_environment = {
+            key: value
+            for key in (
+                "CLAUDE_CODE_ACCOUNT_UUID",
+                "CLAUDE_CODE_USER_EMAIL",
+                "CLAUDE_CODE_SESSION_OWNER",
+                "CLAUDE_CODE_POST_FOR_SESSION_INGRESS_V2",
+                "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+                "CLAUDE_CODE_REMOTE",
+                "CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE",
+                "CLAUDE_CODE_REMOTE_HERMETIC_MODE",
+                "CLAUDE_CODE_REMOTE_SESSION_ID",
+                "CLAUDE_CODE_REMOTE_SDK_URL",
+                "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES",
+                "CLAUDE_CODE_HOSTED_DESKTOP",
+                "CLAUDE_CODE_SESSION_ATTENDED",
+                "CLAUDE_CODE_USE_CCR_V2",
+                "CLAUDE_CODE_MCP_ALWAYS_LOAD_JOIN_BEFORE_INPUT",
+                "CLAUDE_CODE_MCP_NO_REDIAL_AFTER_POLICY_REFUSAL",
+            )
+            if (value := environment.get(key)) is not None
+        }
+        self.forwarded_session_env_keys = sorted(session_environment)
         for key in tuple(environment):
             upper = key.upper()
             if upper == "CLAUDECODE" or upper.startswith("CLAUDE_CODE_") or upper.startswith("ANTHROPIC_"):
@@ -515,6 +539,7 @@ class NestedCli:
                 "GLOBAL_AGENT_NO_PROXY": "localhost,127.0.0.1,::1",
             }
         )
+        environment.update(session_environment)
         config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
         command = (
             cli,
@@ -780,6 +805,7 @@ def send_status(result: dict[str, Any]) -> None:
         "inbound_control_requests": result.get("nested_inbound_control_requests"),
         "oauth_refresh_shape": result.get("nested_last_oauth_refresh"),
         "host_auth_refresh_shape": result.get("nested_last_host_auth_refresh"),
+        "forwarded_session_env_keys": result.get("nested_forwarded_session_env_keys"),
     }
     message = f"{CANARY} {json.dumps(summary, separators=(',', ':'))}. Status only; do not call any tool."
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -877,6 +903,7 @@ def detached_attempt(
             result["nested_inbound_control_requests"] = nested.inbound_control_requests
             result["nested_last_oauth_refresh"] = nested.last_oauth_refresh
             result["nested_last_host_auth_refresh"] = nested.last_host_auth_refresh
+            result["nested_forwarded_session_env_keys"] = nested.forwarded_session_env_keys
             result["nested_stderr_excerpt"] = nested.stderr_excerpt
             result["nested_mcp_status"] = nested.mcp_status
         result["connect_proxy"] = proxy_stats

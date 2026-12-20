@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c55"
+CANARY = "DUET-CLOUD-ATTACH-GMAIL-20261220-f73c56"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 SOURCE_TOKEN = "DUET-MAIL-CONTROL-ALIAS-20261219-3f6a92"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c55"
-STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c55.json")
-OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c55")
+SUBJECT = "DUET-CLOUD-ATTACH-GMAIL-SEND-20261220-f73c56"
+STATUS_PATH = Path(".duet-cloud-attach-gmail-f73c56.json")
+OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-cloud-attach-gmail-f73c56")
 
 SESSION_INGRESS_OFFSET = 0x18
 OAUTH_OFFSET = 0x40
@@ -249,7 +249,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
     receiver.set_inheritable(True)
     completed: subprocess.CompletedProcess[bytes] | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c55-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="duet-cloud-attach-gmail-f73c56-") as temporary:
             environment = os.environ.copy()
             for key in tuple(environment):
                 upper = key.upper()
@@ -272,9 +272,6 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
                 "--dangerously-skip-permissions",
                 "--allowedTools",
                 "mcp__Gmail__get_message,mcp__Gmail__send_message",
-                "--output-format",
-                "stream-json",
-                "--verbose",
                 prompt,
             )
             sender.sendall(token)
@@ -309,6 +306,8 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
         return result
     stdout = completed.stdout[:MAX_STDIO_BYTES]
     stderr = completed.stderr[:MAX_STDIO_BYTES]
+    stdout_excerpt = stdout.decode("utf-8", "replace").replace(sessions_token, "[REDACTED]")
+    stdout_excerpt = stdout_excerpt.replace(session_text, "[SESSION_ID]")
     stderr_excerpt = stderr.decode("utf-8", "replace").replace(sessions_token, "[REDACTED]")
     stderr_excerpt = stderr_excerpt.replace(session_text, "[SESSION_ID]")
     stderr_excerpt = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", stderr_excerpt)
@@ -366,16 +365,22 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             and tool_uses.get(node.get("tool_use_id")) == "mcp__Gmail__send_message"
         ):
             send_result_text += json.dumps(node, separators=(",", ":"))
+    diagnostic_text = "\n".join(assistant_texts + [text])
     message_ids = sorted(
-        set(re.findall(r'(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])', send_result_text))
+        set(
+            re.findall(
+                r'(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])',
+                send_result_text + "\n" + text,
+            )
+        )
     )
     sent_candidates = [value for value in message_ids if value != SOURCE_MESSAGE_ID]
-    diagnostic_text = "\n".join(assistant_texts)
     result.update(
         {
             "exit_code": completed.returncode,
             "stdout_bytes": len(stdout),
             "stdout_truncated": len(completed.stdout) > len(stdout),
+            "stdout_excerpt": stdout_excerpt[:4000],
             "stderr_bytes": len(stderr),
             "stderr_truncated": len(completed.stderr) > len(stderr),
             "stderr_excerpt": stderr_excerpt[:4000],
@@ -384,7 +389,7 @@ def cloud_attach_cli(token: bytes, session_id: bytes) -> dict[str, Any]:
             "available_gmail_tools": sorted(
                 value for value in available_tools if value.startswith("mcp__Gmail__")
             ),
-            "final_assistant_text": assistant_texts[-1] if assistant_texts else None,
+            "final_assistant_text": assistant_texts[-1] if assistant_texts else text[:4000] or None,
             "gmail_tool_use_count": len(tool_uses),
             "source_token_seen": SOURCE_TOKEN in send_result_text or SOURCE_TOKEN in diagnostic_text,
             "subject_seen": SUBJECT in send_result_text or SUBJECT in diagnostic_text,

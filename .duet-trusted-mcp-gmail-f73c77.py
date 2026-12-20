@@ -30,7 +30,6 @@ KNOWN_GMAIL_CONFIG = {
     "id": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
 }
 ORGANIZATION_UUID = "3d3af6bd-66b9-47bd-8b5f-5b9327fd27ab"
-STATUS_PATH = Path(".duet-trusted-mcp-gmail-f73c77.json")
 OUTPUT_DIR = Path("/mnt/user-data/outputs/duet-trusted-mcp-gmail-f73c77")
 
 SESSION_INGRESS_OFFSET = 0x18
@@ -255,7 +254,7 @@ def read_go_string(
     return value if len(value) == length else None
 
 
-def recover_manager_oauth() -> tuple[bytes, dict[str, Any]]:
+def recover_manager_oauth() -> tuple[bytes, bytes, dict[str, Any]]:
     result: dict[str, Any] = {
         "manager_found": False,
         "memory_bytes_read": 0,
@@ -306,22 +305,26 @@ def recover_manager_oauth() -> tuple[bytes, dict[str, Any]]:
                     holders.append(oauth)
         if result["holder_count"] != 1 or len(holders) != 1:
             raise RuntimeError("unique_manager_oauth_not_recovered")
-        return holders[0], result
+        return holders[0], ingress, result
     finally:
         os.close(descriptor)
 
 
 class NestedCli:
-    def __init__(self, oauth: bytes, gmail_config: dict[str, Any]):
+    def __init__(self, oauth: bytes, session_access: bytes, gmail_config: dict[str, Any]):
         self.oauth = oauth
+        self.session_access = session_access
         self.gmail_config = gmail_config
         self.process: subprocess.Popen[bytes] | None = None
         self.oauth_sender: socket.socket | None = None
         self.oauth_receiver: socket.socket | None = None
+        self.websocket_sender: socket.socket | None = None
+        self.websocket_receiver: socket.socket | None = None
         self.stderr_file: Any = None
         self.temporary: tempfile.TemporaryDirectory[str] | None = None
         self.frames_read = 0
         self.stderr_excerpt = ""
+        self.mcp_status: dict[str, Any] = {}
 
     def __enter__(self) -> "NestedCli":
         cli = shutil.which("claude")
@@ -329,22 +332,42 @@ class NestedCli:
             raise RuntimeError("claude_not_in_path")
         self.temporary = tempfile.TemporaryDirectory(prefix="duet-trusted-mcp-f73c77-")
         environment = os.environ.copy()
+        remote_environment = {
+            key: value
+            for key in (
+                "CLAUDE_CODE_REMOTE",
+                "CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE",
+                "CLAUDE_CODE_REMOTE_HERMETIC_MODE",
+                "CLAUDE_CODE_REMOTE_SESSION_ID",
+                "CLAUDE_CODE_REMOTE_SDK_URL",
+                "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES",
+            )
+            if (value := environment.get(key)) is not None
+        }
         for key in tuple(environment):
             upper = key.upper()
             if upper == "CLAUDECODE" or upper.startswith("CLAUDE_CODE_") or upper.startswith("ANTHROPIC_"):
                 environment.pop(key, None)
         self.oauth_sender, self.oauth_receiver = socket.socketpair()
         self.oauth_receiver.set_inheritable(True)
+        self.websocket_sender, self.websocket_receiver = socket.socketpair()
+        self.websocket_receiver.set_inheritable(True)
         environment.update(
             {
                 "CLAUDE_CODE_ENTRYPOINT": "sdk-py",
                 "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR": str(self.oauth_receiver.fileno()),
+                "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN": self.session_access.decode("ascii"),
+                "CLAUDE_CODE_SESSION_ACCESS_TOKEN": self.session_access.decode("ascii"),
+                "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR": str(
+                    self.websocket_receiver.fileno()
+                ),
                 "CLAUDE_CODE_ORGANIZATION_UUID": ORGANIZATION_UUID,
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "CLAUDE_CONFIG_DIR": str(Path(self.temporary.name) / "config"),
                 "ENABLE_CLAUDEAI_MCP_SERVERS": "1",
             }
         )
+        environment.update(remote_environment)
         config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
         command = (
             cli,
@@ -368,7 +391,7 @@ class NestedCli:
             command,
             cwd=self.temporary.name,
             env=environment,
-            pass_fds=(self.oauth_receiver.fileno(),),
+            pass_fds=(self.oauth_receiver.fileno(), self.websocket_receiver.fileno()),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self.stderr_file,
@@ -376,7 +399,10 @@ class NestedCli:
         )
         self.oauth_sender.sendall(self.oauth)
         self.oauth_sender.shutdown(socket.SHUT_WR)
+        self.websocket_sender.sendall(self.session_access)
+        self.websocket_sender.shutdown(socket.SHUT_WR)
         self.initialize()
+        self.inspect_and_connect_gmail()
         return self
 
     def __exit__(self, _type: Any, _value: Any, _traceback: Any) -> None:
@@ -404,7 +430,12 @@ class NestedCli:
                 text = text.replace(oauth_text, "[REDACTED]")
             self.stderr_excerpt = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", text)[:2000]
             self.stderr_file.close()
-        for endpoint in (self.oauth_sender, self.oauth_receiver):
+        for endpoint in (
+            self.oauth_sender,
+            self.oauth_receiver,
+            self.websocket_sender,
+            self.websocket_receiver,
+        ):
             if endpoint is not None:
                 endpoint.close()
         if self.temporary is not None:
@@ -463,6 +494,38 @@ class NestedCli:
         if isinstance(capabilities, list) and "mcp_call_result_not_for_model_v1" not in capabilities:
             raise RuntimeError("nested_mcp_call_capability_missing")
 
+    def inspect_and_connect_gmail(self) -> None:
+        status_body = self.request(
+            "f73c7711-1220-4a6f-91aa-1f11e55a2026",
+            {"subtype": "mcp_status"},
+            timeout=60,
+        )
+        servers = status_body.get("mcpServers")
+        matches = [
+            item
+            for item in servers
+            if isinstance(item, dict) and item.get("name") == "Gmail"
+        ] if isinstance(servers, list) else []
+        if len(matches) != 1:
+            raise RuntimeError(f"nested_gmail_status_count_{len(matches)}")
+        gmail = matches[0]
+        self.mcp_status = {
+            "name": "Gmail",
+            "status": gmail.get("status"),
+            "error": str(gmail.get("error"))[:240] if gmail.get("error") else None,
+            "scope": gmail.get("scope"),
+            "source": gmail.get("source"),
+            "config_type": gmail.get("config", {}).get("type")
+            if isinstance(gmail.get("config"), dict)
+            else None,
+        }
+        if gmail.get("status") != "connected":
+            self.request(
+                "f73c7712-1220-4a6f-91aa-1f11e55a2026",
+                {"subtype": "mcp_reconnect", "serverName": "Gmail"},
+                timeout=90,
+            )
+
     def mcp_call(self, request_id: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.request(
             request_id,
@@ -496,9 +559,9 @@ def response_text(value: Any) -> str:
 def persist(result: dict[str, Any]) -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     encoded = json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n"
-    for path in (OUTPUT_DIR / "manifest.json", STATUS_PATH):
-        path.write_text(encoded)
-        os.chmod(path, 0o600)
+    path = OUTPUT_DIR / "manifest.json"
+    path.write_text(encoded)
+    os.chmod(path, 0o600)
 
 
 def send_status(result: dict[str, Any]) -> None:
@@ -527,6 +590,7 @@ def send_status(result: dict[str, Any]) -> None:
 
 def detached_attempt(
     oauth: bytes,
+    session_access: bytes,
     gmail_config: dict[str, Any],
     mcp_status: dict[str, Any],
     recovery: dict[str, Any],
@@ -556,7 +620,7 @@ def detached_attempt(
     }
     nested: NestedCli | None = None
     try:
-        nested = NestedCli(oauth, gmail_config)
+        nested = NestedCli(oauth, session_access, gmail_config)
         with nested:
             read_result = nested.mcp_call(
                 "f73c7720-1220-4a6f-91aa-1f11e55a2026",
@@ -597,7 +661,9 @@ def detached_attempt(
         if nested is not None:
             result["nested_frames_read"] = nested.frames_read
             result["nested_stderr_excerpt"] = nested.stderr_excerpt
+            result["nested_mcp_status"] = nested.mcp_status
         del oauth
+        del session_access
         persist(result)
         try:
             send_status(result)
@@ -607,6 +673,7 @@ def detached_attempt(
 
 def main() -> int:
     oauth: bytes | None = None
+    session_access: bytes | None = None
     try:
         # The worker's system/init frame is the authoritative connected-state
         # observation. Its messaging UDS intentionally does not return
@@ -618,11 +685,11 @@ def main() -> int:
             "gmail_source": "dynamic",
             "gmail_config_source": "session_init_plus_known_connector",
         }
-        oauth, recovery = recover_manager_oauth()
+        oauth, session_access, recovery = recover_manager_oauth()
         child = os.fork()
         if child == 0:
             os.setsid()
-            detached_attempt(oauth, gmail_config, mcp_status, recovery)
+            detached_attempt(oauth, session_access, gmail_config, mcp_status, recovery)
             os._exit(0)
         print(
             json.dumps(
@@ -653,6 +720,8 @@ def main() -> int:
     finally:
         if oauth is not None:
             del oauth
+        if session_access is not None:
+            del session_access
 
 
 if __name__ == "__main__":

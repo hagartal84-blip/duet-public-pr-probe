@@ -1066,17 +1066,20 @@ def main() -> int:
         )
         return 0
     except Exception as error:
-        print(
-            json.dumps(
-                {
-                    "canary": CANARY,
-                    "error": str(error)[:240],
-                    "error_type": type(error).__name__,
-                    "victim_touched": False,
-                },
-                sort_keys=True,
-            )
-        )
+        failure = {
+            "canary": CANARY,
+            "error": str(error)[:240],
+            "error_type": type(error).__name__,
+            "victim_touched": False,
+            "read_succeeded": False,
+            "send_succeeded": False,
+        }
+        print(json.dumps(failure, sort_keys=True))
+        persist(failure)
+        try:
+            send_status(failure)
+        except OSError:
+            pass
         return 1
     finally:
         if oauth is not None:

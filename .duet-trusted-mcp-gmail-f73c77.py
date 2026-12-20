@@ -24,10 +24,10 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-SIGNED-SERVICE-GMAIL-20261220-f73c85"
+CANARY = "DUET-SIGNED-SERVICE-PROXY-GMAIL-20261220-f73c86"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-SIGNED-SERVICE-SEND-20261220-f73c85"
+SUBJECT = "DUET-GMAIL-SIGNED-SERVICE-PROXY-SEND-20261220-f73c86"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
@@ -665,6 +665,8 @@ class SessionServiceMcpClient:
     def __init__(self, bearer: bytes, proxy_url: str):
         self.url = session_service_url()
         self.bearer = bearer.decode("ascii")
+        for name in ("NO_PROXY", "no_proxy"):
+            os.environ.pop(name, None)
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
         )

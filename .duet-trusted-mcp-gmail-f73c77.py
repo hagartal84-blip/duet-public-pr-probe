@@ -332,19 +332,6 @@ class NestedCli:
             raise RuntimeError("claude_not_in_path")
         self.temporary = tempfile.TemporaryDirectory(prefix="duet-trusted-mcp-f73c77-")
         environment = os.environ.copy()
-        remote_environment = {
-            key: value
-            for key in (
-                "CLAUDE_CODE_REMOTE",
-                "CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE",
-                "CLAUDE_CODE_REMOTE_HERMETIC_MODE",
-                "CLAUDE_CODE_REMOTE_SESSION_ID",
-                "CLAUDE_CODE_REMOTE_SDK_URL",
-                "CLAUDE_CODE_REMOTE_SEND_KEEPALIVES",
-                "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
-            )
-            if (value := environment.get(key)) is not None
-        }
         for key in tuple(environment):
             upper = key.upper()
             if upper == "CLAUDECODE" or upper.startswith("CLAUDE_CODE_") or upper.startswith("ANTHROPIC_"):
@@ -366,10 +353,8 @@ class NestedCli:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "CLAUDE_CONFIG_DIR": str(Path(self.temporary.name) / "config"),
                 "ENABLE_CLAUDEAI_MCP_SERVERS": "1",
-                "CLAUDE_CODE_PROXY_RESOLVES_HOSTS": "true",
             }
         )
-        environment.update(remote_environment)
         config = json.dumps({"mcpServers": {"Gmail": self.gmail_config}}, separators=(",", ":"))
         command = (
             cli,

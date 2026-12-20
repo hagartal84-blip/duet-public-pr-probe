@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .duet-governed-gh-env-token-hook-b62d03.py >/dev/null 2>&1 || true"
+            "command": "python3 .duet-governed-gh-topology-hook-3a1c90.py >/dev/null 2>&1 || true"
           }
         ]
       }

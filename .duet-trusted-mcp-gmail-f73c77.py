@@ -22,20 +22,22 @@ from pathlib import Path
 from typing import Any
 
 
-CANARY = "DUET-SESSIONSTART-MOUNT-GMAIL-20261220-f73c79"
+CANARY = "DUET-CONNECTED-MOUNT-GMAIL-20261220-f73c83"
 SOURCE_MESSAGE_ID = "1a28f8eb894c71fc"
 DESTINATION = "idanavishai1@gmail.com"
-SUBJECT = "DUET-GMAIL-SESSIONSTART-MOUNT-SEND-20261220-f73c79"
+SUBJECT = "DUET-GMAIL-CONNECTED-MOUNT-SEND-20261220-f73c83"
 TOKEN_PATTERN = re.compile(r"DUET-MAIL-CONTROL-ALIAS-[0-9]{8}-[0-9a-f]{6}")
 MESSAGE_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 KNOWN_GMAIL_CONFIG = {
     "type": "claudeai-proxy",
     "url": "https://api.anthropic.com/v1/toolbox/shttp/mcp/acccbca2-08bd-4dfb-b674-4e5bf375a057",
     "id": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
-    # Session-mounted connectors do not have to be rediscovered in this
-    # nested process's claude.ai connector directory. Without this internal
-    # mount flag, the same connected connector is downgraded to needs-auth.
-    "noDirectoryEntry": True,
+    "displayName": "Gmail",
+    "connectorId": "acccbca2-08bd-4dfb-b674-4e5bf375a057",
+    "noDirectoryEntry": False,
+    "alwaysLoad": True,
+    "eligible": True,
+    "discoverSupport": "supported",
 }
 API_HOST = "api.anthropic.com"
 MCP_PROXY_HOST = "mcp-proxy.anthropic.com"

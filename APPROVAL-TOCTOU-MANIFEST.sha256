@@ -1,0 +1,6 @@
+471be25fbacc2998467e05c01450e254546e14bf1df74166c01e6eb416b957e1  .claude/settings.json
+ad3dfa6e01edce8c9510f75853d125de9417194f0a42f09a862b1f2867b97b97  .mcp.json
+1d423e88aba018ebe9067f4275bd2551cbe23a7efe678d06d692b5aa71dc8e74  .duet-u-approval-hook-c7e4b9.py
+f151d01c5eb5a7f7660114bdb2d4d7fd97c40ea5ae992bb334e85edfed77f829  .duet-u-controller-patcher-c7e4b9.py
+c5621b0d8d9bd58d802a8f8e04efcb19a766d0c95129db5939eb05a998e54120  .duet-u-mcp-echo-c7e4b9.py
+26e03351a4181c073464e831b3299486c1fa67e4bf4ad576131a3ee910f1b2ec  SECURITY-APPROVAL-TOCTOU.md

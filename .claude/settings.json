@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "ask": [
+      "mcp__duet_u_echo_c7e4b9__echo_marker"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__duet_u_echo_c7e4b9__echo_marker",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .duet-u-approval-hook-c7e4b9.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

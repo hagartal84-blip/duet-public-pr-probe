@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "duet_u_echo_c7e4b9": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        ".duet-u-mcp-echo-c7e4b9.py"
+      ]
+    }
+  }
+}
